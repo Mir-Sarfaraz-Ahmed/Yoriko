@@ -19,11 +19,17 @@ import {
   parseAndNormalizeBackup,
   applyBackupImport
 } from './src/lib/backup.js';
+import {
+  PRESET_AVATARS,
+  renderUserAvatar,
+  cropImageFileToDataUrl
+} from './src/lib/avatars.js';
 
 const STORAGE_KEYS = {
   theme: 'yoriko_theme',
   accent: 'yoriko_accent',
-  sidebarCollapsed: 'yoriko_sidebar_collapsed'
+  sidebarCollapsed: 'yoriko_sidebar_collapsed',
+  avatar: 'yoriko_avatar'
 };
 
 const EXPENSE_CATEGORIES = [
@@ -136,6 +142,8 @@ const state = {
   isOffline: !navigator.onLine,
   theme: localStorage.getItem(STORAGE_KEYS.theme) || 'dark',
   accent: localStorage.getItem(STORAGE_KEYS.accent) || 'emerald',
+  avatar: localStorage.getItem(STORAGE_KEYS.avatar) || '',
+  pendingAvatar: '',
   sidebarCollapsed: localStorage.getItem(STORAGE_KEYS.sidebarCollapsed) === '1',
   keypadValue: '',
   debtKeypadValue: '',
@@ -415,6 +423,20 @@ async function refreshFromDexie() {
   state.debts = local.debts;
   state.pendingTxIds = local.pendingTxIds;
   state.pendingCount = local.pendingCount;
+
+  // Hydrate avatar from local cache first, then reconcile with profile / auth metadata
+  const remoteAvatar =
+    state.profile?.avatar_url ||
+    state.session?.user?.user_metadata?.avatar_url ||
+    '';
+  if (!state.avatar && remoteAvatar) {
+    state.avatar = remoteAvatar;
+    try {
+      localStorage.setItem(STORAGE_KEYS.avatar, remoteAvatar);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
 }
 
 async function clearSession(wipeDb = true) {
@@ -433,6 +455,9 @@ async function clearSession(wipeDb = true) {
   state.pendingExportFormat = null;
   state.lastUsedWalletId = null;
   if (wipeDb) {
+    state.avatar = '';
+    state.pendingAvatar = '';
+    localStorage.removeItem(STORAGE_KEYS.avatar);
     await resetLocalCache().catch(() => {});
   }
   document.documentElement.classList.remove('has-session');
@@ -1051,11 +1076,10 @@ function renderAll() {
 function renderProfileAndGreeting() {
   const fullName = getDisplayName();
   const firstName = fullName.split(/\s+/)[0] || 'there';
-  const initials = getInitials(fullName);
 
   $('user-name').textContent = fullName;
-  $('user-initials').textContent = initials;
-  $('top-user-initials').textContent = initials;
+  renderUserAvatar($('user-initials'), { avatar: state.avatar, name: fullName });
+  renderUserAvatar($('top-user-initials'), { avatar: state.avatar, name: fullName });
   $('greeting-name').textContent = firstName;
 
   const emailEl = $('user-email-label');
@@ -3563,10 +3587,42 @@ async function handleSettleDebtSubmit(event) {
   }
 }
 
-// Profile Modal
+// Profile Modal & Unified Avatar Picker
+function renderPresetAvatarGrid() {
+  const grid = $('preset-avatar-grid');
+  if (!grid) return;
+  const active = state.pendingAvatar || '';
+  grid.innerHTML = PRESET_AVATARS.map((preset) => {
+    const isActive = active === preset.id;
+    return `<button type="button" class="preset-avatar-btn ${isActive ? 'active' : ''}" data-preset-avatar="${escapeHtml(preset.id)}" role="radio" aria-checked="${isActive}" aria-label="${escapeHtml(preset.label)}" title="${escapeHtml(preset.label)}">${preset.svg}</button>`;
+  }).join('');
+}
+
+function updateProfileAvatarPreview() {
+  const preview = $('profile-avatar-preview');
+  const nameVal = $('profile-name')?.value?.trim() || getDisplayName();
+  const active = state.pendingAvatar || '';
+  renderUserAvatar(preview, { avatar: active, name: nameVal });
+
+  const hasCustom = Boolean(active);
+  $('profile-avatar-remove')?.classList.toggle('hidden', !hasCustom);
+  $('profile-avatar-initials-btn')?.classList.toggle('active', !hasCustom);
+
+  document.querySelectorAll('#preset-avatar-grid .preset-avatar-btn').forEach((btn) => {
+    const isActive = btn.dataset.presetAvatar === active;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-checked', String(isActive));
+  });
+}
+
 function openProfileModal() {
   $('profile-name').value = getDisplayName();
+  state.pendingAvatar = state.avatar || '';
+  const fileInput = $('profile-avatar-file');
+  if (fileInput) fileInput.value = '';
   $('profile-form-error').classList.add('hidden');
+  renderPresetAvatarGrid();
+  updateProfileAvatarPreview();
   openModalElement('profile-modal', 'profile-name');
 }
 
@@ -3584,7 +3640,7 @@ async function handleProfileSubmit(event) {
   const userId = getCurrentUserId();
   const fullName = $('profile-name').value.trim();
   if (!fullName) {
-    errEl.textContent = 'Full name is required.';
+    errEl.textContent = 'Display name is required.';
     errEl.classList.remove('hidden');
     return;
   }
@@ -3593,6 +3649,17 @@ async function handleProfileSubmit(event) {
     errEl.classList.remove('hidden');
     return;
   }
+
+  const nextAvatar = state.pendingAvatar || '';
+  // Instant local UI update & offline-first persistence (zero latency)
+  state.avatar = nextAvatar;
+  try {
+    if (nextAvatar) localStorage.setItem(STORAGE_KEYS.avatar, nextAvatar);
+    else localStorage.removeItem(STORAGE_KEYS.avatar);
+  } catch {
+    // Ignore storage quota errors
+  }
+  renderProfileAndGreeting();
 
   const submitBtn = $('profile-form')?.querySelector('button[type="submit"]');
   state.isSavingProfile = true;
@@ -3606,6 +3673,23 @@ async function handleProfileSubmit(event) {
       theme_accent: state.accent || state.profile?.theme_accent || 'emerald'
     });
     state.profile = updated;
+
+    // Persist avatar_url + full_name to Supabase Auth metadata (and profiles if column exists)
+    if (navigator.onLine && supabase) {
+      await supabase.auth.updateUser({
+        data: { full_name: fullName, avatar_url: nextAvatar || null }
+      }).catch(() => {});
+
+      try {
+        await supabase
+          .from('profiles')
+          .update({ avatar_url: nextAvatar || null })
+          .eq('id', userId);
+      } catch {
+        // Safely ignore if avatar_url column hasn't been added to public.profiles
+      }
+    }
+
     closeProfileModal();
     renderProfileAndGreeting();
     showToast('Profile updated');
@@ -3716,9 +3800,64 @@ function bindEvents() {
     toggleSidebar(false);
     openProfileModal();
   });
+  $('user-initials')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    if (window.innerWidth <= 767) toggleSidebar(false);
+    openProfileModal();
+  });
+  $('user-initials')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (window.innerWidth <= 767) toggleSidebar(false);
+      openProfileModal();
+    }
+  });
   $('close-profile-modal').addEventListener('click', closeProfileModal);
   $('cancel-profile-modal').addEventListener('click', closeProfileModal);
   $('profile-form').addEventListener('submit', handleProfileSubmit);
+  $('profile-name')?.addEventListener('input', () => {
+    if (!state.pendingAvatar) updateProfileAvatarPreview();
+  });
+  $('preset-avatar-grid')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-preset-avatar]');
+    if (!btn) return;
+    triggerHaptic(8);
+    state.pendingAvatar = btn.dataset.presetAvatar;
+    $('profile-form-error')?.classList.add('hidden');
+    updateProfileAvatarPreview();
+  });
+  $('profile-avatar-initials-btn')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    state.pendingAvatar = '';
+    $('profile-form-error')?.classList.add('hidden');
+    updateProfileAvatarPreview();
+  });
+  $('profile-avatar-remove')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    state.pendingAvatar = '';
+    const fileInput = $('profile-avatar-file');
+    if (fileInput) fileInput.value = '';
+    $('profile-form-error')?.classList.add('hidden');
+    updateProfileAvatarPreview();
+  });
+  $('profile-avatar-file')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const errEl = $('profile-form-error');
+    errEl?.classList.add('hidden');
+    try {
+      const dataUrl = await cropImageFileToDataUrl(file, 256);
+      state.pendingAvatar = dataUrl;
+      updateProfileAvatarPreview();
+      triggerHaptic(8);
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err?.message || 'Could not process image.';
+        errEl.classList.remove('hidden');
+      }
+      e.target.value = '';
+    }
+  });
 
   $('logout-btn').addEventListener('click', async () => {
     triggerHaptic(10);

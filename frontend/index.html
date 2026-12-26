@@ -312,7 +312,7 @@
 
         <div class="side-label">YOUR SPACE</div>
         <div class="profile-card">
-          <div class="avatar" id="user-initials">U</div>
+          <div class="avatar" id="user-initials" role="button" tabindex="0" aria-label="Edit profile" title="Edit profile">U</div>
           <div class="profile-copy">
             <strong id="user-name">Yoriko User</strong>
             <span id="user-email-label">Personal account</span>
@@ -1040,15 +1040,36 @@
 
   <!-- Edit Profile Bottom Sheet / Modal -->
   <div class="modal-backdrop hidden" id="profile-modal" role="presentation">
-    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+    <section class="modal profile-modal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-heading">
         <div><p class="eyebrow">ACCOUNT SETTINGS</p><h2 id="profileModalTitle">Edit profile</h2></div>
         <button class="icon-button close-button" id="close-profile-modal" aria-label="Close">×</button>
       </div>
       <form id="profile-form">
-        <label class="form-label" for="profile-name">Full Name</label>
-        <input class="form-input" id="profile-name" type="text" placeholder="Your full name" maxlength="100" required>
+        <div class="profile-preview-row">
+          <div class="profile-avatar-preview" id="profile-avatar-preview" aria-label="Selected avatar preview">U</div>
+          <div class="profile-avatar-actions">
+            <label class="secondary-button compact-btn profile-upload-btn" for="profile-avatar-file">
+              <input type="file" id="profile-avatar-file" accept="image/*" hidden>
+              <span>Upload Photo</span>
+            </label>
+            <button type="button" class="text-button profile-remove-btn hidden" id="profile-avatar-remove">Remove</button>
+            <span class="profile-upload-hint">Auto-cropped 256×256 · Works offline</span>
+          </div>
+        </div>
+
+        <label class="form-label" for="profile-name">Display Name</label>
+        <input class="form-input" id="profile-name" type="text" placeholder="Your display name" maxlength="100" required>
+
+        <div class="profile-avatar-section">
+          <div class="profile-avatar-head">
+            <span class="form-label" style="margin:0;">Avatar</span>
+            <button type="button" class="profile-initials-btn" id="profile-avatar-initials-btn">Use Initials</button>
+          </div>
+          <div class="preset-avatar-grid" id="preset-avatar-grid" role="radiogroup" aria-label="Preset avatars"></div>
+        </div>
+
         <p class="form-error hidden" id="profile-form-error" role="alert"></p>
         <div class="modal-actions">
           <button type="button" class="secondary-button" id="cancel-profile-modal">Cancel</button>

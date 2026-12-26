@@ -17,8 +17,7 @@ import {
   buildYorikoBackup,
   downloadBackupFile,
   parseAndNormalizeBackup,
-  applyBackupImport,
-  NEON_EXPORT_SQL
+  applyBackupImport
 } from './src/lib/backup.js';
 
 const STORAGE_KEYS = {
@@ -3511,7 +3510,6 @@ function bindEvents() {
     $('exp-count-transactions').textContent = String(state.transactions.length);
     $('exp-count-debts').textContent = String(state.debts.length);
     $('backup-export-error')?.classList.add('hidden');
-    if ($('backup-neon-sql')) $('backup-neon-sql').textContent = NEON_EXPORT_SQL;
     resetBackupImportUI();
     setBackupTab(tab);
     openModalElement('backup-modal', tab === 'export' ? 'backup-download-btn' : 'backup-file-input');
@@ -3640,16 +3638,6 @@ function bindEvents() {
     e.preventDefault();
     const file = e.dataTransfer?.files?.[0];
     if (file) void handleBackupFileSelected(file);
-  });
-
-  $('backup-copy-sql-btn')?.addEventListener('click', async () => {
-    triggerHaptic(8);
-    try {
-      await navigator.clipboard.writeText(NEON_EXPORT_SQL);
-      showToast('Neon export SQL copied');
-    } catch {
-      showToast('Select and copy the SQL text above.');
-    }
   });
 
   $('backup-import-btn')?.addEventListener('click', async () => {

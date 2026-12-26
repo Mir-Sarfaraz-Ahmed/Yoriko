@@ -731,48 +731,54 @@
           <form id="wallet-form" class="wallet-form">
             <input type="hidden" id="wallet-id" value="">
             <div class="wallet-form-head">
-              <strong id="wallet-form-title">Add New Wallet</strong>
-              <button type="button" class="text-button hidden" id="wallet-reset-btn">Cancel edit</button>
+              <div class="wallet-form-head-left">
+                <strong id="wallet-form-title">Add New Wallet</strong>
+                <button type="button" class="text-button hidden" id="wallet-reset-btn">Cancel edit</button>
+              </div>
+              <div class="wallet-live-preview" id="wallet-live-preview" style="--w-color:#10B981" aria-label="Wallet preview">
+                <span class="wallet-preview-dot" aria-hidden="true"></span>
+                <span class="wallet-preview-name" id="wallet-preview-name">Wallet preview</span>
+                <span class="wallet-preview-type" id="wallet-preview-type">CASH</span>
+                <strong class="wallet-preview-bal" id="wallet-preview-bal">₹0</strong>
+              </div>
             </div>
-            <div class="form-row">
+            <div class="form-row wallet-form-row">
               <div>
                 <label class="form-label" for="wallet-name">Wallet Name</label>
-                <input class="form-input" id="wallet-name" type="text" placeholder="e.g. HDFC Bank, Metro Card" maxlength="80" required>
+                <input class="form-input wallet-input" id="wallet-name" type="text" placeholder="e.g. Savings Bank, Metro Card" maxlength="80" required>
               </div>
               <div>
                 <label class="form-label" for="wallet-type">Type</label>
-                <select class="form-input" id="wallet-type">
-                  <option value="cash">Cash</option>
-                  <option value="bank">Bank</option>
-                  <option value="upi">UPI</option>
-                  <option value="card">Card</option>
-                </select>
+                <div class="category-select-wrap">
+                  <select class="form-input wallet-input category-select" id="wallet-type">
+                    <option value="cash">Cash</option>
+                    <option value="bank">Bank</option>
+                    <option value="upi">UPI</option>
+                    <option value="card">Card</option>
+                  </select>
+                  <svg class="category-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </div>
               </div>
             </div>
 
-            <label class="form-label">Color</label>
-            <div class="wallet-color-picker" id="wallet-color-picker" role="group" aria-label="Wallet color">
-              <button type="button" class="wallet-color-swatch active" data-color="#34d399" style="--swatch:#34d399" aria-label="Emerald"></button>
-              <button type="button" class="wallet-color-swatch" data-color="#38bdf8" style="--swatch:#38bdf8" aria-label="Sky"></button>
-              <button type="button" class="wallet-color-swatch" data-color="#f472b6" style="--swatch:#f472b6" aria-label="Pink"></button>
-              <button type="button" class="wallet-color-swatch" data-color="#fbbf24" style="--swatch:#fbbf24" aria-label="Amber"></button>
-              <button type="button" class="wallet-color-swatch" data-color="#a78bfa" style="--swatch:#a78bfa" aria-label="Violet"></button>
-              <button type="button" class="wallet-color-swatch" data-color="#fb7185" style="--swatch:#fb7185" aria-label="Coral"></button>
-              <button type="button" class="custom-color-trigger" id="wallet-custom-color-btn" aria-expanded="false" aria-controls="shared-color-popover" aria-label="Choose custom wallet color" title="Custom color"><span>+</span></button>
-            </div>
-            <input type="hidden" id="wallet-color" value="#34d399">
-
-            <div class="form-row">
+            <div class="form-row wallet-form-row">
               <div>
                 <label class="form-label" id="wallet-initial-balance-label">Initial Balance (₹)</label>
                 <input type="hidden" id="wallet-initial-balance" value="0">
-                <button type="button" class="form-input amount-tap-field" id="wallet-initial-balance-btn" aria-labelledby="wallet-initial-balance-label">₹0</button>
+                <button type="button" class="form-input wallet-input amount-tap-field" id="wallet-initial-balance-btn" aria-labelledby="wallet-initial-balance-label">₹0</button>
               </div>
-              <div class="hidden" aria-hidden="true">
-                <label class="form-label" id="wallet-threshold-label">Low Balance Alert (₹)</label>
-                <input type="hidden" id="wallet-threshold" value="">
-                <button type="button" class="form-input amount-tap-field" id="wallet-threshold-btn" aria-labelledby="wallet-threshold-label">Optional</button>
+              <div>
+                <label class="form-label">Color</label>
+                <input type="hidden" id="wallet-color" value="#10B981">
+                <div id="wallet-color-picker-mount"></div>
               </div>
+            </div>
+            <div class="hidden" aria-hidden="true">
+              <label class="form-label" id="wallet-threshold-label">Low Balance Alert (₹)</label>
+              <input type="hidden" id="wallet-threshold" value="">
+              <button type="button" class="form-input amount-tap-field" id="wallet-threshold-btn" aria-labelledby="wallet-threshold-label">Optional</button>
             </div>
 
             <div class="tx-keypad hidden" id="wallet-keypad" role="group" aria-label="Wallet amount keypad">
@@ -1034,66 +1040,10 @@
               <div class="emoji-grid-groups" id="emoji-grid-groups"></div>
             </div>
           </div>
-          <div class="category-color-picker-wrap" id="category-color-picker-wrap">
+          <div>
             <label class="form-label" for="category-color">Color</label>
             <input type="hidden" id="category-color" value="#D92B2B">
-            <div class="cat-swatch-grid" id="category-color-row" role="radiogroup" aria-label="Category color">
-              <button type="button" class="category-color-swatch active" data-cat-color="#D92B2B" style="--swatch:#D92B2B" role="radio" aria-checked="true" aria-label="Crimson" title="Crimson">
-                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              </button>
-              <button type="button" class="category-color-swatch" data-cat-color="#10B981" style="--swatch:#10B981" role="radio" aria-checked="false" aria-label="Emerald" title="Emerald">
-                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              </button>
-              <button type="button" class="category-color-swatch" data-cat-color="#3B82F6" style="--swatch:#3B82F6" role="radio" aria-checked="false" aria-label="Sky" title="Sky">
-                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              </button>
-              <button type="button" class="category-color-swatch" data-cat-color="#F59E0B" style="--swatch:#F59E0B" role="radio" aria-checked="false" aria-label="Amber" title="Amber">
-                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              </button>
-              <button type="button" class="category-color-swatch" data-cat-color="#8B5CF6" style="--swatch:#8B5CF6" role="radio" aria-checked="false" aria-label="Violet" title="Violet">
-                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              </button>
-              <button type="button" class="category-color-swatch" data-cat-color="#EC4899" style="--swatch:#EC4899" role="radio" aria-checked="false" aria-label="Rose" title="Rose">
-                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              </button>
-              <button type="button" class="category-color-swatch" data-cat-color="#14B8A6" style="--swatch:#14B8A6" role="radio" aria-checked="false" aria-label="Teal" title="Teal">
-                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              </button>
-              <button type="button" class="category-color-swatch" data-cat-color="#64748B" style="--swatch:#64748B" role="radio" aria-checked="false" aria-label="Slate" title="Slate">
-                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              </button>
-              <button type="button" class="cat-custom-color-trigger" id="category-custom-color-btn" aria-expanded="false" aria-controls="category-color-popover" aria-label="Custom color" title="Custom color">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
-                  <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
-                  <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
-                  <line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/>
-                </svg>
-              </button>
-            </div>
-            <div class="cat-color-popover hidden" id="category-color-popover" role="dialog" aria-label="Custom category color">
-              <div class="cat-color-popover-head">
-                <span class="cat-color-popover-title">Custom color</span>
-                <button type="button" class="cat-color-close-btn" id="cat-color-close" aria-label="Close color picker">×</button>
-              </div>
-              <div class="cat-slider-group">
-                <label class="cat-slider-label" for="cat-hue-slider"><span>Hue</span><b id="cat-hue-val">0°</b></label>
-                <input type="range" class="cat-hsl-slider cat-hue-slider" id="cat-hue-slider" min="0" max="360" step="1" value="0">
-              </div>
-              <div class="cat-slider-group">
-                <label class="cat-slider-label" for="cat-sat-slider"><span>Saturation</span><b id="cat-sat-val">68%</b></label>
-                <input type="range" class="cat-hsl-slider" id="cat-sat-slider" min="20" max="100" step="1" value="68">
-              </div>
-              <div class="cat-slider-group">
-                <label class="cat-slider-label" for="cat-light-slider"><span>Lightness</span><b id="cat-light-val">51%</b></label>
-                <input type="range" class="cat-hsl-slider" id="cat-light-slider" min="25" max="75" step="1" value="51">
-              </div>
-              <div class="cat-hex-row">
-                <span class="cat-hex-chip" id="cat-color-chip" aria-hidden="true"></span>
-                <input type="text" class="form-input cat-hex-input" id="cat-color-hex" value="#D92B2B" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex color code" placeholder="#D92B2B">
-                <button type="button" class="secondary-button compact-btn cat-apply-btn" id="cat-color-apply">Apply</button>
-              </div>
-            </div>
+            <div id="category-color-picker-mount"></div>
           </div>
         </div>
         <p class="form-error hidden" id="category-form-error" role="alert"></p>
@@ -1146,7 +1096,7 @@
     </section>
   </div>
 
-  <!-- Backup & Restore Modal -->
+  <!-- Backup & Restore Vault Modal -->
   <div class="modal-backdrop hidden" id="backup-modal" role="presentation">
     <section class="modal wallet-modal backup-modal" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle">
       <div class="sheet-handle" aria-hidden="true"></div>
@@ -1155,49 +1105,99 @@
         <button class="icon-button close-button" id="close-backup-modal" aria-label="Close">×</button>
       </div>
 
-      <div class="wallet-tabs" role="tablist" aria-label="Backup and restore tabs">
-        <button type="button" class="wallet-tab active" id="backup-tab-export" data-backup-tab="export" role="tab" aria-selected="true" aria-controls="backup-panel-export">Export Backup</button>
-        <button type="button" class="wallet-tab" id="backup-tab-import" data-backup-tab="import" role="tab" aria-selected="false" aria-controls="backup-panel-import">Import / Migrate</button>
+      <div class="backup-tabs" id="backup-tabs" role="tablist" aria-label="Backup and restore tabs" data-mode="export">
+        <span class="backup-tab-indicator" aria-hidden="true"></span>
+        <button type="button" class="backup-tab active" id="backup-tab-export" data-backup-tab="export" role="tab" aria-selected="true" aria-controls="backup-panel-export">Export Backup</button>
+        <button type="button" class="backup-tab" id="backup-tab-import" data-backup-tab="import" role="tab" aria-selected="false" aria-controls="backup-panel-import">Import / Migrate</button>
       </div>
 
-      <div class="wallet-cards-grid">
+      <div class="backup-panels">
         <!-- Tab 1: Export -->
-        <div class="wallet-section-card" id="backup-panel-export" role="tabpanel" aria-labelledby="backup-tab-export">
-          <p class="backup-note">Download a lossless <strong>Yoriko JSON backup</strong> containing all active wallets, categories, transactions, IOUs, and profile settings. Works 100% offline.</p>
-          <div class="backup-counts-grid" id="backup-export-counts">
-            <div class="backup-stat"><strong id="exp-count-wallets">0</strong><span>Wallets</span></div>
-            <div class="backup-stat"><strong id="exp-count-categories">0</strong><span>Categories</span></div>
-            <div class="backup-stat"><strong id="exp-count-transactions">0</strong><span>Transactions</span></div>
-            <div class="backup-stat"><strong id="exp-count-debts">0</strong><span>IOUs</span></div>
+        <div class="backup-panel" id="backup-panel-export" role="tabpanel" aria-labelledby="backup-tab-export">
+          <div class="backup-counts-grid" id="backup-export-counts" aria-label="Vault snapshot">
+            <div class="backup-stat">
+              <span class="backup-stat-icon is-wallets" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20"/></svg>
+              </span>
+              <strong id="exp-count-wallets">0</strong>
+              <span>Wallets</span>
+            </div>
+            <div class="backup-stat">
+              <span class="backup-stat-icon is-categories" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              </span>
+              <strong id="exp-count-categories">0</strong>
+              <span>Categories</span>
+            </div>
+            <div class="backup-stat">
+              <span class="backup-stat-icon is-txns" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
+              </span>
+              <strong id="exp-count-transactions">0</strong>
+              <span>Transactions</span>
+            </div>
+            <div class="backup-stat">
+              <span class="backup-stat-icon is-ious" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>
+              </span>
+              <strong id="exp-count-debts">0</strong>
+              <span>IOUs</span>
+            </div>
           </div>
 
-          <div class="backup-reports-divider"><span>EXPORT REPORTS</span></div>
-          <div class="backup-report-actions">
-            <button type="button" class="secondary-button backup-report-btn" id="export-pdf-btn">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-              <span>Export PDF</span>
+          <div class="backup-vault-hero">
+            <div class="backup-vault-hero-head">
+              <span class="backup-vault-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              </span>
+              <div class="backup-vault-copy">
+                <strong>Full Yoriko Backup</strong>
+                <p>Lossless JSON · Wallets, categories, transactions, IOUs &amp; settings · Works offline</p>
+              </div>
+            </div>
+            <button type="button" class="primary-button backup-vault-cta" id="backup-download-btn">Download JSON <span>↓</span></button>
+          </div>
+
+          <div class="backup-reports-divider"><span>SHAREABLE REPORTS</span></div>
+          <div class="backup-report-grid">
+            <button type="button" class="backup-report-tile" id="export-pdf-btn">
+              <span class="backup-tile-icon is-pdf" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              </span>
+              <span class="backup-tile-copy">
+                <strong>Export PDF</strong>
+                <span>Formatted statement</span>
+              </span>
             </button>
-            <button type="button" class="secondary-button backup-report-btn" id="export-csv-btn">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <span>Export CSV</span>
+            <button type="button" class="backup-report-tile" id="export-csv-btn">
+              <span class="backup-tile-icon is-csv" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/></svg>
+              </span>
+              <span class="backup-tile-copy">
+                <strong>Export CSV</strong>
+                <span>Spreadsheet ready</span>
+              </span>
             </button>
           </div>
 
           <p class="form-error hidden" id="backup-export-error" role="alert"></p>
-          <div class="modal-actions">
-            <button type="button" class="secondary-button" id="cancel-backup-export">Close</button>
-            <button type="button" class="primary-button" id="backup-download-btn">Download JSON <span>↓</span></button>
-          </div>
         </div>
 
         <!-- Tab 2: Import / Migrate -->
-        <div class="wallet-section-card hidden" id="backup-panel-import" role="tabpanel" aria-labelledby="backup-tab-import">
-          <p class="backup-note">Restore a <strong>Yoriko backup (.json)</strong> or migrate a <strong>Legacy Moneta (Neon) JSON export</strong> directly into your account. Re-importing the same file won't create duplicates.</p>
+        <div class="backup-panel hidden" id="backup-panel-import" role="tabpanel" aria-labelledby="backup-tab-import">
+          <p class="backup-note">Restore a backup or migrate an older export safely. Re-importing the same file won't create duplicates.</p>
 
           <label class="backup-dropzone" id="backup-dropzone" for="backup-file-input">
             <input type="file" id="backup-file-input" accept=".json,application/json" hidden>
+            <span class="backup-drop-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </span>
             <strong id="backup-file-label">Choose a .json backup file</strong>
-            <span id="backup-file-hint" class="hidden"></span>
+            <span class="backup-drop-sub" id="backup-file-hint">or drag &amp; drop here</span>
+            <span class="backup-drop-pills" aria-hidden="true">
+              <span>Yoriko JSON</span>
+              <span>Legacy Moneta</span>
+            </span>
           </label>
 
           <div class="backup-preview hidden" id="backup-preview">
@@ -1239,25 +1239,6 @@
         </div>
       </div>
     </section>
-  </div>
-
-  <!-- Shared Custom Dark-Mode Color Picker Popover -->
-  <div class="color-popover hidden" id="shared-color-popover" role="dialog" aria-label="Choose custom color">
-    <div class="color-popover-head">
-      <span class="color-popover-title">Custom Color</span>
-      <span class="color-popover-preview-pill" id="color-popover-preview-pill">
-        <span class="color-popover-preview-dot" id="color-popover-preview"></span>
-        <span id="color-popover-hex-label">#30d158</span>
-      </span>
-    </div>
-    <div class="color-spectrum-box" id="color-spectrum-box" role="slider" aria-label="Color saturation and brightness" tabindex="0">
-      <span class="color-spectrum-handle" id="color-spectrum-handle"></span>
-    </div>
-    <input type="range" class="color-hue-slider" id="color-hue-slider" min="0" max="360" value="142" aria-label="Color hue">
-    <div class="color-popover-hex-row">
-      <input type="text" class="form-input color-hex-input" id="color-popover-hex" placeholder="#30d158" maxlength="7" aria-label="Hex color code">
-      <button type="button" class="primary-button color-apply-btn" id="color-popover-apply">Apply</button>
-    </div>
   </div>
 
   <div class="toast hidden" id="toast" role="status"><span>✓</span><p>Transaction added successfully</p></div>

@@ -2464,7 +2464,7 @@ function openWalletModal(editWalletId = null, defaultType = 'cash') {
 }
 
 function closeWalletModal() {
-  closeColorPopover();
+  walletColorPicker?.closePopover();
   resetWalletForm();
   setWalletModalTab('form');
   closeModalElement('wallet-modal');
@@ -2483,6 +2483,7 @@ function setWalletFieldAmount(field, raw) {
       btn.textContent = formatKeypadDisplay(raw || '0');
       btn.classList.remove('is-muted');
     }
+    updateWalletPreview();
   } else {
     state.walletThresholdRaw = raw;
     const numeric = raw === '' || raw === '.' ? '' : raw;
@@ -2537,6 +2538,23 @@ function handleWalletKeypadInput(key) {
   setWalletFieldAmount(field, next);
 }
 
+function updateWalletPreview() {
+  const chip = $('wallet-live-preview');
+  if (!chip) return;
+  const name = $('wallet-name')?.value.trim() || 'Wallet preview';
+  const type = String($('wallet-type')?.value || 'cash').toUpperCase();
+  const rawBal = $('wallet-initial-balance')?.value || '0';
+  const color = sanitizeColor($('wallet-color')?.value, '#10B981');
+
+  chip.style.setProperty('--w-color', color);
+  const nameEl = $('wallet-preview-name');
+  const typeEl = $('wallet-preview-type');
+  const balEl = $('wallet-preview-bal');
+  if (nameEl) nameEl.textContent = name;
+  if (typeEl) typeEl.textContent = type;
+  if (balEl) balEl.textContent = formatKeypadDisplay(rawBal);
+}
+
 function resetWalletForm(defaultType = 'cash') {
   const idEl = $('wallet-id');
   const titleEl = $('wallet-form-title');
@@ -2556,7 +2574,8 @@ function resetWalletForm(defaultType = 'cash') {
   setWalletFieldAmount('initial', '0');
   setWalletFieldAmount('threshold', '');
   closeWalletKeypad();
-  selectWalletColor('#34d399');
+  walletColorPicker?.closePopover();
+  selectWalletColor('#10B981');
 }
 
 function getContrastText(hexColor) {
@@ -2570,28 +2589,18 @@ function getContrastText(hexColor) {
 }
 
 function selectWalletColor(color) {
-  const safe = sanitizeColor(color, '#34d399');
+  const safe = sanitizeColor(color, '#10B981').toUpperCase();
   const colorEl = $('wallet-color');
-  const customBtn = $('wallet-custom-color-btn');
   if (colorEl) colorEl.value = safe;
 
-  let matchedPreset = false;
-  document.querySelectorAll('#wallet-color-picker .wallet-color-swatch').forEach((btn) => {
-    const isMatch = (btn.dataset.color || '').toLowerCase() === safe.toLowerCase();
-    btn.classList.toggle('active', isMatch);
-    if (isMatch) matchedPreset = true;
-  });
-
-  if (customBtn) {
-    customBtn.classList.toggle('active', !matchedPreset);
-    customBtn.style.setProperty('--custom-fill', safe);
-  }
+  walletColorPicker?.setColor(safe, true);
 
   const walletModal = $('wallet-modal');
   if (walletModal) {
     walletModal.style.setProperty('--wallet-preview-color', safe);
     walletModal.style.setProperty('--wallet-preview-contrast', getContrastText(safe));
   }
+  updateWalletPreview();
 }
 
 function renderWalletModalList() {
@@ -2843,7 +2852,21 @@ function selectCategoryEmoji(emoji) {
   toggleEmojiPopover(false);
 }
 
-const catColorState = { h: 0, s: 68, l: 51 };
+// Reusable 8-swatch + inline HSL/HEX Custom Color Picker controller
+let walletColorPicker = null;
+let categoryColorPicker = null;
+const activeColorPickers = [];
+let colorPickerUid = 0;
+
+function normalizeHexColor(raw) {
+  let val = (raw || '').trim();
+  if (!val) return null;
+  if (!val.startsWith('#')) val = `#${val}`;
+  if (/^#[0-9a-fA-F]{3}$/.test(val)) {
+    val = `#${val[1]}${val[1]}${val[2]}${val[2]}${val[3]}${val[3]}`;
+  }
+  return /^#[0-9a-fA-F]{6}$/.test(val) ? val.toLowerCase() : null;
+}
 
 function hexToHsl(hex) {
   const norm = normalizeHexColor(hex) || '#d92b2b';
@@ -2894,220 +2917,243 @@ function isLightHexColor(hex) {
   return (r * 299 + g * 587 + b * 114) / 1000 > 168;
 }
 
-function syncCatColorPopover(updateHexInput = true) {
-  const { h, s, l } = catColorState;
-  const hex = hslToHex(h, s, l);
+const SWATCH_NAMES = {
+  '#D92B2B': 'Crimson',
+  '#10B981': 'Emerald',
+  '#3B82F6': 'Sky',
+  '#F59E0B': 'Amber',
+  '#8B5CF6': 'Violet',
+  '#EC4899': 'Rose',
+  '#14B8A6': 'Teal',
+  '#64748B': 'Slate'
+};
 
-  const hueEl = $('cat-hue-slider');
-  const satEl = $('cat-sat-slider');
-  const lightEl = $('cat-light-slider');
-  const hueVal = $('cat-hue-val');
-  const satVal = $('cat-sat-val');
-  const lightVal = $('cat-light-val');
-  const chip = $('cat-color-chip');
-  const hexInput = $('cat-color-hex');
+function initColorPicker(containerEl, options = {}) {
+  if (!containerEl) return null;
+  const uid = ++colorPickerUid;
+  const {
+    value = '#D92B2B',
+    label = 'Color',
+    onChange = null,
+    onOpen = null
+  } = options;
 
-  if (hueEl) hueEl.value = String(h);
-  if (satEl) {
-    satEl.value = String(s);
-    satEl.style.setProperty(
-      '--slider-track',
-      `linear-gradient(to right, ${hslToHex(h, 20, l)}, ${hslToHex(h, 100, l)})`
-    );
-  }
-  if (lightEl) {
-    lightEl.value = String(l);
-    lightEl.style.setProperty(
-      '--slider-track',
-      `linear-gradient(to right, ${hslToHex(h, s, 25)}, ${hslToHex(h, s, 50)}, ${hslToHex(h, s, 75)})`
-    );
-  }
-  if (hueVal) hueVal.textContent = `${h}°`;
-  if (satVal) satVal.textContent = `${s}%`;
-  if (lightVal) lightVal.textContent = `${l}%`;
-  if (chip) chip.style.background = hex;
-  if (updateHexInput && hexInput) {
-    hexInput.value = hex;
-    hexInput.classList.remove('is-invalid');
-  }
+  let currentColor = sanitizeColor(value, '#D92B2B').toUpperCase();
+  const hsl = hexToHsl(currentColor);
+  const popId = `yoriko-cp-pop-${uid}`;
 
-  selectCategoryColor(hex);
-}
+  containerEl.classList.add('category-color-picker-wrap');
+  containerEl.innerHTML = `
+    <div class="cat-swatch-grid" role="radiogroup" aria-label="${escapeHtml(label)}">
+      ${CURATED_CATEGORY_COLORS.map((hex) => `
+        <button type="button" class="category-color-swatch ${isLightHexColor(hex) ? 'is-light-swatch' : ''}" data-cp-swatch="${hex}" style="--swatch:${hex}" role="radio" aria-checked="false" aria-label="${SWATCH_NAMES[hex] || hex}" title="${SWATCH_NAMES[hex] || hex}">
+          <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+        </button>
+      `).join('')}
+      <button type="button" class="cat-custom-color-trigger" data-cp-trigger aria-expanded="false" aria-controls="${popId}" aria-label="Custom color" title="Custom color">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
+          <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
+          <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
+          <line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/>
+        </svg>
+      </button>
+    </div>
+    <div class="cat-color-popover hidden" id="${popId}" role="dialog" aria-label="Custom ${escapeHtml(label.toLowerCase())}">
+      <div class="cat-color-popover-head">
+        <span class="cat-color-popover-title">Custom color</span>
+        <button type="button" class="cat-color-close-btn" data-cp-close aria-label="Close color picker">×</button>
+      </div>
+      <div class="cat-slider-group">
+        <label class="cat-slider-label" for="cp-hue-${uid}"><span>Hue</span><b data-cp-hue-val>0°</b></label>
+        <input type="range" class="cat-hsl-slider cat-hue-slider" id="cp-hue-${uid}" data-cp-hue min="0" max="360" step="1" value="${hsl.h}">
+      </div>
+      <div class="cat-slider-group">
+        <label class="cat-slider-label" for="cp-sat-${uid}"><span>Saturation</span><b data-cp-sat-val>68%</b></label>
+        <input type="range" class="cat-hsl-slider" id="cp-sat-${uid}" data-cp-sat min="20" max="100" step="1" value="${hsl.s}">
+      </div>
+      <div class="cat-slider-group">
+        <label class="cat-slider-label" for="cp-light-${uid}"><span>Lightness</span><b data-cp-light-val>51%</b></label>
+        <input type="range" class="cat-hsl-slider" id="cp-light-${uid}" data-cp-light min="25" max="75" step="1" value="${hsl.l}">
+      </div>
+      <div class="cat-hex-row">
+        <span class="cat-hex-chip" data-cp-chip aria-hidden="true"></span>
+        <input type="text" class="form-input cat-hex-input" data-cp-hex value="${currentColor}" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex color code" placeholder="#D92B2B">
+        <button type="button" class="secondary-button compact-btn cat-apply-btn" data-cp-apply>Apply</button>
+      </div>
+    </div>
+  `;
 
-function toggleCatColorPopover(forceOpen) {
-  const popover = $('category-color-popover');
-  const trigger = $('category-custom-color-btn');
-  if (!popover || !trigger) return;
-  const shouldOpen = forceOpen !== undefined ? forceOpen : popover.classList.contains('hidden');
-  popover.classList.toggle('hidden', !shouldOpen);
-  trigger.setAttribute('aria-expanded', String(shouldOpen));
-  if (shouldOpen) {
-    toggleEmojiPopover(false);
-    const current = sanitizeColor($('category-color')?.value, '#D92B2B');
-    const parsed = hexToHsl(current);
-    catColorState.h = parsed.h;
-    catColorState.s = parsed.s;
-    catColorState.l = parsed.l;
-    syncCatColorPopover(true);
-  }
+  const triggerBtn = containerEl.querySelector('[data-cp-trigger]');
+  const popover = containerEl.querySelector(`#${popId}`);
+  const hueEl = containerEl.querySelector('[data-cp-hue]');
+  const satEl = containerEl.querySelector('[data-cp-sat]');
+  const lightEl = containerEl.querySelector('[data-cp-light]');
+  const hueVal = containerEl.querySelector('[data-cp-hue-val]');
+  const satVal = containerEl.querySelector('[data-cp-sat-val]');
+  const lightVal = containerEl.querySelector('[data-cp-light-val]');
+  const chipEl = containerEl.querySelector('[data-cp-chip]');
+  const hexInput = containerEl.querySelector('[data-cp-hex]');
+  const closeBtn = containerEl.querySelector('[data-cp-close]');
+  const applyBtn = containerEl.querySelector('[data-cp-apply]');
+  const swatchBtns = Array.from(containerEl.querySelectorAll('[data-cp-swatch]'));
+
+  const syncUi = (colorHex) => {
+    const safe = sanitizeColor(colorHex, '#D92B2B').toUpperCase();
+    currentColor = safe;
+    let matchedPreset = false;
+    for (const btn of swatchBtns) {
+      const isMatch = (btn.dataset.cpSwatch || '').toUpperCase() === safe;
+      btn.classList.toggle('active', isMatch);
+      btn.setAttribute('aria-checked', String(isMatch));
+      if (isMatch) matchedPreset = true;
+    }
+    if (triggerBtn) {
+      triggerBtn.classList.toggle('active', !matchedPreset);
+      triggerBtn.style.setProperty('--custom-fill', safe);
+      triggerBtn.style.setProperty('--custom-contrast', isLightHexColor(safe) ? '#111827' : '#ffffff');
+    }
+  };
+
+  const syncSliders = (updateHexInput = true, emitChange = true) => {
+    const hex = hslToHex(hsl.h, hsl.s, hsl.l);
+    if (hueEl) hueEl.value = String(hsl.h);
+    if (satEl) {
+      satEl.value = String(hsl.s);
+      satEl.style.setProperty('--slider-track', `linear-gradient(to right, ${hslToHex(hsl.h, 20, hsl.l)}, ${hslToHex(hsl.h, 100, hsl.l)})`);
+    }
+    if (lightEl) {
+      lightEl.value = String(hsl.l);
+      lightEl.style.setProperty('--slider-track', `linear-gradient(to right, ${hslToHex(hsl.h, hsl.s, 25)}, ${hslToHex(hsl.h, hsl.s, 50)}, ${hslToHex(hsl.h, hsl.s, 75)})`);
+    }
+    if (hueVal) hueVal.textContent = `${hsl.h}°`;
+    if (satVal) satVal.textContent = `${hsl.s}%`;
+    if (lightVal) lightVal.textContent = `${hsl.l}%`;
+    if (chipEl) chipEl.style.background = hex;
+    if (updateHexInput && hexInput) {
+      hexInput.value = hex;
+      hexInput.classList.remove('is-invalid');
+    }
+    syncUi(hex);
+    if (emitChange && typeof onChange === 'function') onChange(hex);
+  };
+
+  const positionPopover = () => {
+    if (!popover || popover.classList.contains('hidden')) return;
+    popover.classList.remove('open-below', 'align-left');
+    const wrapRect = containerEl.getBoundingClientRect();
+    const popH = popover.offsetHeight || 228;
+    const popW = popover.offsetWidth || 264;
+    if (wrapRect.top < popH + 16 && window.innerHeight - wrapRect.bottom > popH) {
+      popover.classList.add('open-below');
+    }
+    if (wrapRect.right - popW < 12) {
+      popover.classList.add('align-left');
+    }
+  };
+
+  const closePopover = () => {
+    if (!popover) return;
+    popover.classList.add('hidden');
+    triggerBtn?.setAttribute('aria-expanded', 'false');
+  };
+
+  const openPopover = () => {
+    activeColorPickers.forEach((p) => { if (p !== instance) p.closePopover(); });
+    if (typeof onOpen === 'function') onOpen();
+    const parsed = hexToHsl(currentColor);
+    hsl.h = parsed.h;
+    hsl.s = parsed.s;
+    hsl.l = parsed.l;
+    popover.classList.remove('hidden');
+    triggerBtn?.setAttribute('aria-expanded', 'true');
+    syncSliders(true, false);
+    requestAnimationFrame(positionPopover);
+  };
+
+  containerEl.addEventListener('click', (e) => {
+    const sw = e.target.closest('[data-cp-swatch]');
+    if (sw) {
+      triggerHaptic(8);
+      const picked = sw.dataset.cpSwatch.toUpperCase();
+      syncUi(picked);
+      closePopover();
+      if (typeof onChange === 'function') onChange(picked);
+      return;
+    }
+    if (e.target.closest('[data-cp-trigger]')) {
+      e.stopPropagation();
+      triggerHaptic(8);
+      if (popover.classList.contains('hidden')) openPopover();
+      else closePopover();
+    }
+  });
+
+  closeBtn?.addEventListener('click', closePopover);
+  applyBtn?.addEventListener('click', () => {
+    const norm = normalizeHexColor(hexInput?.value);
+    if (norm) {
+      const parsed = hexToHsl(norm);
+      hsl.h = parsed.h;
+      hsl.s = parsed.s;
+      hsl.l = parsed.l;
+      syncSliders(true, true);
+      triggerHaptic(8);
+      closePopover();
+    } else if (hexInput) {
+      hexInput.classList.add('is-invalid');
+      hexInput.focus();
+    }
+  });
+
+  hueEl?.addEventListener('input', (e) => { hsl.h = Number(e.target.value) || 0; syncSliders(true, true); });
+  satEl?.addEventListener('input', (e) => { hsl.s = Number(e.target.value) || 68; syncSliders(true, true); });
+  lightEl?.addEventListener('input', (e) => { hsl.l = Number(e.target.value) || 51; syncSliders(true, true); });
+  hexInput?.addEventListener('input', (e) => {
+    const raw = e.target.value.trim();
+    const norm = normalizeHexColor(raw);
+    if (norm && /^#?[0-9a-fA-F]{6}$/.test(raw)) {
+      e.target.classList.remove('is-invalid');
+      const parsed = hexToHsl(norm);
+      hsl.h = parsed.h;
+      hsl.s = parsed.s;
+      hsl.l = parsed.l;
+      syncSliders(false, true);
+    } else {
+      e.target.classList.toggle('is-invalid', raw.length >= 6);
+    }
+  });
+  hexInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      applyBtn?.click();
+    }
+  });
+
+  const instance = {
+    containerEl,
+    triggerBtn,
+    setColor(hex, silent = false) {
+      const safe = sanitizeColor(hex, '#D92B2B').toUpperCase();
+      syncUi(safe);
+      if (!silent && typeof onChange === 'function') onChange(safe);
+    },
+    getColor() { return currentColor; },
+    isOpen() { return Boolean(popover && !popover.classList.contains('hidden')); },
+    closePopover
+  };
+
+  activeColorPickers.push(instance);
+  syncUi(currentColor);
+  return instance;
 }
 
 function selectCategoryColor(color) {
   const safe = sanitizeColor(color, '#D92B2B').toUpperCase();
   const colorInput = $('category-color');
-  const customBtn = $('category-custom-color-btn');
   if (colorInput) colorInput.value = safe;
-
-  let matchedPreset = false;
-  document.querySelectorAll('.category-color-swatch').forEach((btn) => {
-    const swatchHex = (btn.dataset.catColor || '').toUpperCase();
-    const isMatch = swatchHex === safe;
-    btn.classList.toggle('active', isMatch);
-    btn.classList.toggle('is-light-swatch', isLightHexColor(swatchHex));
-    btn.setAttribute('aria-checked', String(isMatch));
-    if (isMatch) matchedPreset = true;
-  });
-
-  if (customBtn) {
-    customBtn.classList.toggle('active', !matchedPreset);
-    customBtn.style.setProperty('--custom-fill', safe);
-    customBtn.style.setProperty('--custom-contrast', isLightHexColor(safe) ? '#111827' : '#ffffff');
-  }
+  categoryColorPicker?.setColor(safe, true);
   updateCategoryPreview();
-}
-
-// Shared Custom Dark-Mode 2D Spectrum Color Popover
-function hsvToHex(h, s, v) {
-  const c = v * s;
-  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
-  const m = v - c;
-  let r1 = 0; let g1 = 0; let b1 = 0;
-  if (h < 60) { r1 = c; g1 = x; }
-  else if (h < 120) { r1 = x; g1 = c; }
-  else if (h < 180) { g1 = c; b1 = x; }
-  else if (h < 240) { g1 = x; b1 = c; }
-  else if (h < 300) { r1 = x; b1 = c; }
-  else { r1 = c; b1 = x; }
-  const toHex = (n) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
-  return `#${toHex(r1)}${toHex(g1)}${toHex(b1)}`;
-}
-
-function hexToHsv(hex) {
-  const norm = normalizeHexColor(hex) || '#30d158';
-  const r = parseInt(norm.slice(1, 3), 16) / 255;
-  const g = parseInt(norm.slice(3, 5), 16) / 255;
-  const b = parseInt(norm.slice(5, 7), 16) / 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const d = max - min;
-  let h = 0;
-  if (d !== 0) {
-    if (max === r) h = ((g - b) / d) % 6;
-    else if (max === g) h = (b - r) / d + 2;
-    else h = (r - g) / d + 4;
-    h = Math.round(h * 60);
-    if (h < 0) h += 360;
-  }
-  const s = max === 0 ? 0 : d / max;
-  const v = max;
-  return { h, s, v };
-}
-
-function syncSpectrumVisuals(updateHexInput = true) {
-  const { h, s, v } = state.colorHsv;
-  const hex = hsvToHex(h, s, v);
-  const pureHue = hsvToHex(h, 1, 1);
-
-  const box = $('color-spectrum-box');
-  const handle = $('color-spectrum-handle');
-  const slider = $('color-hue-slider');
-  const previewDot = $('color-popover-preview');
-  const hexLabel = $('color-popover-hex-label');
-  const hexInput = $('color-popover-hex');
-
-  if (box) box.style.setProperty('--spec-hue', pureHue);
-  if (handle) {
-    handle.style.left = `${(s * 100).toFixed(1)}%`;
-    handle.style.top = `${((1 - v) * 100).toFixed(1)}%`;
-  }
-  if (slider) slider.value = String(Math.round(h));
-  if (previewDot) previewDot.style.background = hex;
-  if (hexLabel) hexLabel.textContent = hex;
-  if (updateHexInput && hexInput) hexInput.value = hex;
-
-  if (state.colorPickerTarget === 'wallet') {
-    selectWalletColor(hex);
-  } else if (state.colorPickerTarget === 'category') {
-    selectCategoryColor(hex);
-  }
-}
-
-function openColorPopover(target, triggerBtn) {
-  const popover = $('shared-color-popover');
-  if (!popover || !triggerBtn) return;
-
-  const isSame = state.colorPickerTarget === target && !popover.classList.contains('hidden');
-  if (isSame) {
-    closeColorPopover();
-    return;
-  }
-
-  state.colorPickerTarget = target;
-  const currentHex = target === 'wallet'
-    ? ($('wallet-color')?.value || '#34d399')
-    : ($('category-color')?.value || '#30d158');
-
-  state.colorHsv = hexToHsv(currentHex);
-
-  popover.classList.remove('hidden');
-  syncSpectrumVisuals(true);
-
-  const rect = triggerBtn.getBoundingClientRect();
-  const popW = 256;
-  const popH = popover.offsetHeight || 295;
-
-  let left = rect.left - popW + rect.width;
-  if (left < 12) left = 12;
-  if (left + popW > window.innerWidth - 12) left = window.innerWidth - popW - 12;
-
-  let top = rect.top - popH - 10;
-  if (top < 12) top = Math.min(window.innerHeight - popH - 12, rect.bottom + 10);
-
-  popover.style.left = `${Math.round(left)}px`;
-  popover.style.top = `${Math.round(top)}px`;
-
-  $('wallet-custom-color-btn')?.setAttribute('aria-expanded', String(target === 'wallet'));
-  $('category-custom-color-btn')?.setAttribute('aria-expanded', String(target === 'category'));
-}
-
-function closeColorPopover() {
-  const popover = $('shared-color-popover');
-  if (popover) popover.classList.add('hidden');
-  state.colorPickerTarget = null;
-  $('wallet-custom-color-btn')?.setAttribute('aria-expanded', 'false');
-  $('category-custom-color-btn')?.setAttribute('aria-expanded', 'false');
-}
-
-function normalizeHexColor(raw) {
-  let val = (raw || '').trim();
-  if (!val) return null;
-  if (!val.startsWith('#')) val = `#${val}`;
-  if (/^#[0-9a-fA-F]{3}$/.test(val)) {
-    val = `#${val[1]}${val[1]}${val[2]}${val[2]}${val[3]}${val[3]}`;
-  }
-  return /^#[0-9a-fA-F]{6}$/.test(val) ? val.toLowerCase() : null;
-}
-
-function applyColorToTarget(hex) {
-  const normalized = normalizeHexColor(hex);
-  if (!normalized) return false;
-  if (state.colorPickerTarget === 'wallet') {
-    selectWalletColor(normalized);
-  } else if (state.colorPickerTarget === 'category') {
-    selectCategoryColor(normalized);
-  }
-  closeColorPopover();
-  return true;
 }
 
 function updateCategoryPreview() {
@@ -3138,7 +3184,7 @@ function openCategoryModal(defaultType = 'EXPENSE') {
   if (typeEl) typeEl.value = defaultType === 'INCOME' ? 'INCOME' : 'EXPENSE';
   selectCategoryEmoji('☕');
   selectCategoryColor('#D92B2B');
-  toggleCatColorPopover(false);
+  categoryColorPicker?.closePopover();
   toggleEmojiPopover(false);
   $('category-form-error')?.classList.add('hidden');
   updateCategoryPreview();
@@ -3148,7 +3194,7 @@ function openCategoryModal(defaultType = 'EXPENSE') {
 }
 
 function closeCategoryModal() {
-  toggleCatColorPopover(false);
+  categoryColorPicker?.closePopover();
   toggleEmojiPopover(false);
   closeModalElement('category-modal');
 }
@@ -3277,7 +3323,7 @@ async function handleCategorySubmit(event) {
 
     await refreshFromDexie();
     $('category-name').value = '';
-    toggleCatColorPopover(false);
+    categoryColorPicker?.closePopover();
     updateCategoryPreview();
     renderCategoryModalList();
 
@@ -4476,6 +4522,8 @@ function bindEvents() {
   // Backup & Restore Modal
   const setBackupTab = (tab) => {
     const isExport = tab === 'export';
+    const tabsEl = $('backup-tabs');
+    if (tabsEl) tabsEl.dataset.mode = isExport ? 'export' : 'import';
     $('backup-tab-export')?.classList.toggle('active', isExport);
     $('backup-tab-import')?.classList.toggle('active', !isExport);
     $('backup-tab-export')?.setAttribute('aria-selected', String(isExport));
@@ -4489,11 +4537,11 @@ function bindEvents() {
     state.pendingBackupImport = null;
     const input = $('backup-file-input');
     if (input) input.value = '';
-    $('backup-dropzone')?.classList.remove('has-file');
+    $('backup-dropzone')?.classList.remove('has-file', 'is-dragover');
     if ($('backup-file-label')) $('backup-file-label').textContent = 'Choose a .json backup file';
     if ($('backup-file-hint')) {
-      $('backup-file-hint').textContent = '';
-      $('backup-file-hint').classList.add('hidden');
+      $('backup-file-hint').textContent = 'or drag & drop here';
+      $('backup-file-hint').classList.remove('hidden');
     }
     $('backup-preview')?.classList.add('hidden');
     $('backup-import-error')?.classList.add('hidden');
@@ -4633,13 +4681,14 @@ function bindEvents() {
   const dropzone = $('backup-dropzone');
   dropzone?.addEventListener('dragover', (e) => {
     e.preventDefault();
-    dropzone.classList.add('has-file');
+    dropzone.classList.add('is-dragover');
   });
   dropzone?.addEventListener('dragleave', () => {
-    if (!state.pendingBackupImport) dropzone.classList.remove('has-file');
+    dropzone.classList.remove('is-dragover');
   });
   dropzone?.addEventListener('drop', (e) => {
     e.preventDefault();
+    dropzone.classList.remove('is-dragover');
     const file = e.dataTransfer?.files?.[0];
     if (file) void handleBackupFileSelected(file);
   });
@@ -4712,86 +4761,11 @@ function bindEvents() {
       if (val) selectCategoryEmoji(val);
     }
   });
-  $('category-color-row')?.addEventListener('click', (e) => {
-    const swatch = e.target.closest('.category-color-swatch');
-    if (swatch) {
-      triggerHaptic(8);
-      selectCategoryColor(swatch.dataset.catColor);
-      toggleCatColorPopover(false);
-    }
-  });
-  $('category-color')?.addEventListener('input', (e) => {
-    selectCategoryColor(e.target.value);
-  });
-  $('cat-color-close')?.addEventListener('click', () => toggleCatColorPopover(false));
-  $('cat-color-apply')?.addEventListener('click', () => {
-    const hexInput = $('cat-color-hex');
-    const norm = normalizeHexColor(hexInput?.value);
-    if (norm) {
-      const parsed = hexToHsl(norm);
-      catColorState.h = parsed.h;
-      catColorState.s = parsed.s;
-      catColorState.l = parsed.l;
-      syncCatColorPopover(true);
-      selectCategoryColor(norm);
-      triggerHaptic(8);
-      toggleCatColorPopover(false);
-    } else if (hexInput) {
-      hexInput.classList.add('is-invalid');
-      hexInput.focus();
-    }
-  });
-  $('cat-hue-slider')?.addEventListener('input', (e) => {
-    catColorState.h = Number(e.target.value) || 0;
-    syncCatColorPopover(true);
-  });
-  $('cat-sat-slider')?.addEventListener('input', (e) => {
-    catColorState.s = Number(e.target.value) || 68;
-    syncCatColorPopover(true);
-  });
-  $('cat-light-slider')?.addEventListener('input', (e) => {
-    catColorState.l = Number(e.target.value) || 51;
-    syncCatColorPopover(true);
-  });
-  $('cat-color-hex')?.addEventListener('input', (e) => {
-    const raw = e.target.value.trim();
-    const norm = normalizeHexColor(raw);
-    if (norm && /^#?[0-9a-fA-F]{6}$/.test(raw)) {
-      e.target.classList.remove('is-invalid');
-      const parsed = hexToHsl(norm);
-      catColorState.h = parsed.h;
-      catColorState.s = parsed.s;
-      catColorState.l = parsed.l;
-      syncCatColorPopover(false);
-      selectCategoryColor(norm);
-    } else {
-      e.target.classList.toggle('is-invalid', raw.length >= 6);
-    }
-  });
-  $('cat-color-hex')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      $('cat-color-apply')?.click();
-    }
-  });
-
   document.addEventListener('click', (e) => {
-    const colorPopover = $('shared-color-popover');
-    if (
-      colorPopover &&
-      !colorPopover.classList.contains('hidden') &&
-      !e.target.closest('#shared-color-popover') &&
-      !e.target.closest('#wallet-custom-color-btn')
-    ) {
-      closeColorPopover();
-    }
-    const catColorPopover = $('category-color-popover');
-    if (
-      catColorPopover &&
-      !catColorPopover.classList.contains('hidden') &&
-      !e.target.closest('#category-color-picker-wrap')
-    ) {
-      toggleCatColorPopover(false);
+    for (const picker of activeColorPickers) {
+      if (picker.isOpen() && !picker.containerEl.contains(e.target)) {
+        picker.closePopover();
+      }
     }
     const popover = $('category-emoji-popover');
     if (popover && !popover.classList.contains('hidden') && !e.target.closest('#emoji-picker-wrap')) {
@@ -5176,25 +5150,20 @@ function bindEvents() {
     setWalletModalTab('list');
   });
   $('wallet-form').addEventListener('submit', handleWalletSubmit);
+  $('wallet-name')?.addEventListener('input', updateWalletPreview);
+  $('wallet-type')?.addEventListener('change', updateWalletPreview);
 
-  $('wallet-color-picker').addEventListener('click', (e) => {
-    const btn = e.target.closest('.wallet-color-swatch');
-    if (btn) {
-      triggerHaptic(8);
-      selectWalletColor(btn.dataset.color);
-    }
+  walletColorPicker = initColorPicker($('wallet-color-picker-mount'), {
+    value: $('wallet-color')?.value || '#10B981',
+    label: 'Wallet color',
+    onChange: (hex) => selectWalletColor(hex)
   });
 
-  $('wallet-custom-color-btn')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    triggerHaptic(8);
-    openColorPopover('wallet', e.currentTarget);
-  });
-
-  $('category-custom-color-btn')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    triggerHaptic(8);
-    toggleCatColorPopover();
+  categoryColorPicker = initColorPicker($('category-color-picker-mount'), {
+    value: $('category-color')?.value || '#D92B2B',
+    label: 'Category color',
+    onChange: (hex) => selectCategoryColor(hex),
+    onOpen: () => toggleEmojiPopover(false)
   });
 
   $('wallet-initial-balance-btn')?.addEventListener('click', () => {
@@ -5210,63 +5179,6 @@ function bindEvents() {
   $('wallet-keypad')?.addEventListener('click', (e) => {
     const keyBtn = e.target.closest('.keypad-key[data-wallet-key]');
     if (keyBtn) handleWalletKeypadInput(keyBtn.dataset.walletKey);
-  });
-
-  const spectrumBox = $('color-spectrum-box');
-  let isDraggingSpectrum = false;
-  const updateSpectrumFromPointer = (clientX, clientY) => {
-    if (!spectrumBox) return;
-    const rect = spectrumBox.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const s = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    const v = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
-    state.colorHsv.s = s;
-    state.colorHsv.v = v;
-    syncSpectrumVisuals(true);
-  };
-
-  spectrumBox?.addEventListener('pointerdown', (e) => {
-    isDraggingSpectrum = true;
-    spectrumBox.setPointerCapture?.(e.pointerId);
-    updateSpectrumFromPointer(e.clientX, e.clientY);
-  });
-
-  spectrumBox?.addEventListener('pointermove', (e) => {
-    if (!isDraggingSpectrum) return;
-    updateSpectrumFromPointer(e.clientX, e.clientY);
-  });
-
-  spectrumBox?.addEventListener('pointerup', () => {
-    isDraggingSpectrum = false;
-  });
-
-  $('color-hue-slider')?.addEventListener('input', (e) => {
-    state.colorHsv.h = Number(e.target.value) || 0;
-    syncSpectrumVisuals(true);
-  });
-
-  $('color-popover-hex')?.addEventListener('input', (e) => {
-    const norm = normalizeHexColor(e.target.value);
-    if (norm) {
-      state.colorHsv = hexToHsv(norm);
-      syncSpectrumVisuals(false);
-    }
-  });
-
-  $('color-popover-hex')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      if (applyColorToTarget(e.target.value)) triggerHaptic(8);
-    }
-  });
-
-  $('color-popover-apply')?.addEventListener('click', () => {
-    const hex = $('color-popover-hex')?.value;
-    if (applyColorToTarget(hex)) {
-      triggerHaptic(8);
-    } else {
-      showToast('Enter a valid hex code like #30d158');
-    }
   });
 
   $('wallet-list').addEventListener('click', (e) => {
@@ -5402,18 +5314,13 @@ function bindEvents() {
   document.addEventListener('keydown', (e) => {
     const openBackdrop = getOpenModalBackdrop();
     if (e.key === 'Escape') {
-      const catColorPopover = $('category-color-popover');
-      if (catColorPopover && !catColorPopover.classList.contains('hidden')) {
-        e.preventDefault();
-        toggleCatColorPopover(false);
-        $('category-custom-color-btn')?.focus();
-        return;
-      }
-      const colorPopover = $('shared-color-popover');
-      if (colorPopover && !colorPopover.classList.contains('hidden')) {
-        e.preventDefault();
-        closeColorPopover();
-        return;
+      for (const picker of activeColorPickers) {
+        if (picker.isOpen()) {
+          e.preventDefault();
+          picker.closePopover();
+          picker.triggerBtn?.focus();
+          return;
+        }
       }
       const debtCalPopover = $('debt-calendar-popover');
       if (debtCalPopover && !debtCalPopover.classList.contains('hidden')) {

@@ -250,6 +250,10 @@ html.is-native #auth-back-landing {
   display: none !important;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 html.intro-locking,
 body.intro-locking {
   overflow: hidden !important;
@@ -284,15 +288,15 @@ body.intro-locking {
 }
 
 .yoriko-suncut.is-playing .yoriko-blade-left {
-  animation: yorikoBladeLeft 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: yorikoBladeLeft 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .yoriko-suncut.is-playing .yoriko-blade-right {
-  animation: yorikoBladeRight 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.04s forwards;
+  animation: yorikoBladeRight 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both;
 }
 
 .yoriko-suncut.is-playing .yoriko-sun {
-  animation: yorikoSunPop 0.44s cubic-bezier(0.22, 1, 0.36, 1) 0.35s forwards;
+  animation: yorikoSunPop 0.44s cubic-bezier(0.22, 1, 0.36, 1) 0.35s both;
 }
 
 @keyframes yorikoBladeLeft {
@@ -316,6 +320,8 @@ body.intro-locking {
   position: fixed;
   inset: 0;
   z-index: 9999;
+  isolation: isolate;
+  contain: layout paint;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -326,14 +332,17 @@ body.intro-locking {
 .intro-backdrop {
   position: absolute;
   inset: 0;
-  background: #0A0A0C;
+  background: var(--bg, #0A0A0C);
   opacity: 1;
-  transition: opacity 550ms ease-out;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   will-change: opacity;
+  transition: opacity 550ms ease-out;
 }
 
 :root[data-theme="light"] .intro-backdrop {
-  background: #F5F5F7;
+  background: var(--bg, #F5F5F7);
 }
 
 .intro-logo-mover {
@@ -346,7 +355,9 @@ body.intro-locking {
   color: #F5F5F7;
   transform-origin: center center;
   transform: translate3d(0, 0, 0) scale(1);
-  will-change: transform, opacity;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  will-change: transform;
 }
 
 :root[data-theme="light"] .intro-logo-mover {
@@ -386,45 +397,73 @@ body.intro-locking {
   transition: transform 450ms cubic-bezier(0.22, 1, 0.36, 1), opacity 450ms ease-out;
 }
 
-/* Staggered destination bloom during FLIP glide (never shifts target SVG box) */
-.landing-view.is-intro-blooming .landing-headline,
-.landing-view.is-intro-blooming .landing-subtitle,
-.landing-view.is-intro-blooming .landing-cta-row,
-.landing-view.is-intro-blooming .landing-preview-wrap,
-.landing-view.is-intro-blooming .landing-bento,
-.landing-view.is-intro-blooming .landing-nav,
-.landing-view.is-intro-blooming .landing-footer {
+/* Staggered child transitions: prepared hidden behind backdrop, transitioned in Phase 2.
+   View wrappers and backgrounds ALWAYS remain steadily rendered at opacity: 1. */
+.landing-view.is-intro-prepared .landing-nav,
+.landing-view.is-intro-prepared .landing-headline,
+.landing-view.is-intro-prepared .landing-subtitle,
+.landing-view.is-intro-prepared .landing-cta-row,
+.landing-view.is-intro-prepared .landing-preview-wrap,
+.landing-view.is-intro-prepared .landing-bento,
+.landing-view.is-intro-prepared .landing-footer {
   opacity: 0;
-  animation: yorikoFadeUp 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform: translateY(10px);
+  transition:
+    opacity 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 440ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.landing-view.is-intro-blooming .landing-nav { animation-delay: 0ms; }
-.landing-view.is-intro-blooming .landing-headline { animation-delay: 60ms; }
-.landing-view.is-intro-blooming .landing-subtitle { animation-delay: 110ms; }
-.landing-view.is-intro-blooming .landing-cta-row { animation-delay: 160ms; }
-.landing-view.is-intro-blooming .landing-preview-wrap { animation-delay: 180ms; }
-.landing-view.is-intro-blooming .landing-bento { animation-delay: 240ms; }
-.landing-view.is-intro-blooming .landing-footer { animation-delay: 280ms; }
-
-/* Auth card bloom during FLIP glide keeps #auth-logo-mark bounding box locked */
-.auth-card.is-intro-blooming .yoriko-wordmark,
-.auth-card.is-intro-blooming .auth-subtitle,
-.auth-card.is-intro-blooming .auth-tabs,
-.auth-card.is-intro-blooming .auth-field,
-.auth-card.is-intro-blooming .auth-submit,
-.auth-card.is-intro-blooming .auth-back-link {
-  opacity: 0;
-  animation: yorikoFadeUp 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.landing-view.is-intro-prepared.is-intro-revealed .landing-nav,
+.landing-view.is-intro-prepared.is-intro-revealed .landing-headline,
+.landing-view.is-intro-prepared.is-intro-revealed .landing-subtitle,
+.landing-view.is-intro-prepared.is-intro-revealed .landing-cta-row,
+.landing-view.is-intro-prepared.is-intro-revealed .landing-preview-wrap,
+.landing-view.is-intro-prepared.is-intro-revealed .landing-bento,
+.landing-view.is-intro-prepared.is-intro-revealed .landing-footer {
+  opacity: 1;
+  transform: translateY(0);
 }
 
-.auth-card.is-intro-blooming .yoriko-wordmark { animation-delay: 40ms; }
-.auth-card.is-intro-blooming .auth-subtitle { animation-delay: 90ms; }
-.auth-card.is-intro-blooming .auth-tabs { animation-delay: 130ms; }
-.auth-card.is-intro-blooming .auth-field:nth-child(1) { animation-delay: 170ms; }
-.auth-card.is-intro-blooming .auth-field:nth-child(2) { animation-delay: 210ms; }
-.auth-card.is-intro-blooming .auth-field:nth-child(3) { animation-delay: 250ms; }
-.auth-card.is-intro-blooming .auth-submit { animation-delay: 290ms; }
-.auth-card.is-intro-blooming .auth-back-link { animation-delay: 320ms; }
+.landing-view.is-intro-prepared.is-intro-revealed .landing-nav { transition-delay: 0ms; }
+.landing-view.is-intro-prepared.is-intro-revealed .landing-headline { transition-delay: 60ms; }
+.landing-view.is-intro-prepared.is-intro-revealed .landing-subtitle { transition-delay: 110ms; }
+.landing-view.is-intro-prepared.is-intro-revealed .landing-cta-row { transition-delay: 150ms; }
+.landing-view.is-intro-prepared.is-intro-revealed .landing-preview-wrap { transition-delay: 170ms; }
+.landing-view.is-intro-prepared.is-intro-revealed .landing-bento { transition-delay: 220ms; }
+.landing-view.is-intro-prepared.is-intro-revealed .landing-footer { transition-delay: 260ms; }
+
+/* Auth card child transitions keep #auth-logo-mark bounding box & background locked */
+.auth-card.is-intro-prepared .yoriko-wordmark,
+.auth-card.is-intro-prepared .auth-subtitle,
+.auth-card.is-intro-prepared .auth-tabs,
+.auth-card.is-intro-prepared .auth-field,
+.auth-card.is-intro-prepared .auth-submit,
+.auth-card.is-intro-prepared .auth-back-link {
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.auth-card.is-intro-prepared.is-intro-revealed .yoriko-wordmark,
+.auth-card.is-intro-prepared.is-intro-revealed .auth-subtitle,
+.auth-card.is-intro-prepared.is-intro-revealed .auth-tabs,
+.auth-card.is-intro-prepared.is-intro-revealed .auth-field,
+.auth-card.is-intro-prepared.is-intro-revealed .auth-submit,
+.auth-card.is-intro-prepared.is-intro-revealed .auth-back-link {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.auth-card.is-intro-prepared.is-intro-revealed .yoriko-wordmark { transition-delay: 40ms; }
+.auth-card.is-intro-prepared.is-intro-revealed .auth-subtitle { transition-delay: 80ms; }
+.auth-card.is-intro-prepared.is-intro-revealed .auth-tabs { transition-delay: 120ms; }
+.auth-card.is-intro-prepared.is-intro-revealed .auth-field:nth-child(1) { transition-delay: 160ms; }
+.auth-card.is-intro-prepared.is-intro-revealed .auth-field:nth-child(2) { transition-delay: 195ms; }
+.auth-card.is-intro-prepared.is-intro-revealed .auth-field:nth-child(3) { transition-delay: 230ms; }
+.auth-card.is-intro-prepared.is-intro-revealed .auth-submit { transition-delay: 265ms; }
+.auth-card.is-intro-prepared.is-intro-revealed .auth-back-link { transition-delay: 295ms; }
 
 @keyframes yorikoFadeUp {
   0% { opacity: 0; transform: translateY(10px); }
@@ -4645,19 +4684,19 @@ tbody tr:last-child td {
   .auth-card.is-entering .auth-tabs,
   .auth-card.is-entering .auth-field,
   .auth-card.is-entering .auth-submit,
-  .auth-card.is-intro-blooming .yoriko-wordmark,
-  .auth-card.is-intro-blooming .auth-subtitle,
-  .auth-card.is-intro-blooming .auth-tabs,
-  .auth-card.is-intro-blooming .auth-field,
-  .auth-card.is-intro-blooming .auth-submit,
-  .auth-card.is-intro-blooming .auth-back-link,
-  .landing-view.is-intro-blooming .landing-headline,
-  .landing-view.is-intro-blooming .landing-subtitle,
-  .landing-view.is-intro-blooming .landing-cta-row,
-  .landing-view.is-intro-blooming .landing-preview-wrap,
-  .landing-view.is-intro-blooming .landing-bento,
-  .landing-view.is-intro-blooming .landing-nav,
-  .landing-view.is-intro-blooming .landing-footer {
+  .auth-card.is-intro-prepared .yoriko-wordmark,
+  .auth-card.is-intro-prepared .auth-subtitle,
+  .auth-card.is-intro-prepared .auth-tabs,
+  .auth-card.is-intro-prepared .auth-field,
+  .auth-card.is-intro-prepared .auth-submit,
+  .auth-card.is-intro-prepared .auth-back-link,
+  .landing-view.is-intro-prepared .landing-headline,
+  .landing-view.is-intro-prepared .landing-subtitle,
+  .landing-view.is-intro-prepared .landing-cta-row,
+  .landing-view.is-intro-prepared .landing-preview-wrap,
+  .landing-view.is-intro-prepared .landing-bento,
+  .landing-view.is-intro-prepared .landing-nav,
+  .landing-view.is-intro-prepared .landing-footer {
     opacity: 1 !important;
     transform: none !important;
   }

@@ -543,22 +543,34 @@ function resolveIntroTargetSvg(destination) {
   return null;
 }
 
-function triggerDestinationBloom(destination) {
+function prepareDestinationBloom(destination) {
   if (destination === 'landing') {
     const landing = $('landing-view');
     if (landing) {
-      landing.classList.remove('is-intro-blooming');
-      void landing.offsetWidth;
-      landing.classList.add('is-intro-blooming');
-      setTimeout(() => landing.classList.remove('is-intro-blooming'), 850);
+      landing.classList.remove('is-intro-revealed');
+      landing.classList.add('is-intro-prepared');
     }
   } else if (destination === 'auth') {
     const card = $('auth-card');
     if (card) {
-      card.classList.remove('is-entering', 'is-intro-blooming');
-      void card.offsetWidth;
-      card.classList.add('is-intro-blooming');
-      setTimeout(() => card.classList.remove('is-intro-blooming'), 850);
+      card.classList.remove('is-entering', 'is-intro-revealed');
+      card.classList.add('is-intro-prepared');
+    }
+  }
+}
+
+function revealDestinationBloom(destination) {
+  if (destination === 'landing') {
+    const landing = $('landing-view');
+    if (landing) {
+      landing.classList.add('is-intro-revealed');
+      setTimeout(() => landing.classList.remove('is-intro-prepared', 'is-intro-revealed'), 820);
+    }
+  } else if (destination === 'auth') {
+    const card = $('auth-card');
+    if (card) {
+      card.classList.add('is-intro-revealed');
+      setTimeout(() => card.classList.remove('is-intro-prepared', 'is-intro-revealed'), 820);
     }
   }
 }
@@ -587,13 +599,16 @@ function runBootIntro(destination) {
   document.body.classList.add('intro-locking');
   stage.classList.remove('hidden', 'is-gliding', 'is-fading-fallback');
 
+  // Prepare staggered child elements behind the opaque backdrop (never hiding view wrapper/bg)
+  prepareDestinationBloom(destination);
+
   // Resolve target SVG while destination view is already laid out behind backdrop
   const targetSvg = resolveIntroTargetSvg(destination);
   if (targetSvg) {
     targetSvg.style.visibility = 'hidden';
   }
 
-  // Phase 1: Start centered Sun-Cut animation
+  // Phase 1: Start centered Sun-Cut animation (animation-fill-mode: both keeps end state steady)
   moverSvg.classList.remove('is-playing');
   void moverSvg.getBoundingClientRect();
   moverSvg.classList.add('is-playing');
@@ -618,6 +633,7 @@ function runBootIntro(destination) {
     const liveTarget = targetSvg && isElementVisibleInViewport(targetSvg) ? targetSvg : null;
     if (!liveTarget) {
       if (targetSvg) targetSvg.style.visibility = '';
+      revealDestinationBloom(destination);
       stage.classList.add('is-fading-fallback');
       setTimeout(finishHandoff, 480);
       return;
@@ -630,7 +646,7 @@ function runBootIntro(destination) {
     const dy = (targetRect.top + targetRect.height / 2) - (startRect.top + startRect.height / 2);
     const scale = targetRect.width / startRect.width;
 
-    // Force layout read before applying transition
+    // Force layout read so initial states are committed before starting transitions
     void mover.offsetWidth;
 
     const onTransitionEnd = (e) => {
@@ -647,10 +663,14 @@ function runBootIntro(destination) {
       finishHandoff();
     }, 750);
 
+    // Double rAF guarantees initial hidden child + opaque backdrop states are committed
+    // before backdrop fade, logo glide, and child transitions start together
     requestAnimationFrame(() => {
-      stage.classList.add('is-gliding');
-      mover.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
-      setTimeout(() => triggerDestinationBloom(destination), 120);
+      requestAnimationFrame(() => {
+        stage.classList.add('is-gliding');
+        mover.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+        revealDestinationBloom(destination);
+      });
     });
   }, 850);
 }

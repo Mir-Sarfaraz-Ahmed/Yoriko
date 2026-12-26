@@ -3491,7 +3491,10 @@ function bindEvents() {
     if (input) input.value = '';
     $('backup-dropzone')?.classList.remove('has-file');
     if ($('backup-file-label')) $('backup-file-label').textContent = 'Choose a .json backup file';
-    if ($('backup-file-hint')) $('backup-file-hint').textContent = 'Supports Yoriko Backup v1 & Legacy Moneta exports';
+    if ($('backup-file-hint')) {
+      $('backup-file-hint').textContent = '';
+      $('backup-file-hint').classList.add('hidden');
+    }
     $('backup-preview')?.classList.add('hidden');
     $('backup-import-error')?.classList.add('hidden');
     $('backup-skipped-warn')?.classList.add('hidden');
@@ -3548,6 +3551,7 @@ function bindEvents() {
       if ($('backup-file-label')) $('backup-file-label').textContent = file.name;
       if ($('backup-file-hint')) {
         $('backup-file-hint').textContent = `${(file.size / 1024).toFixed(1)} KB · Ready to import`;
+        $('backup-file-hint').classList.remove('hidden');
       }
       if ($('backup-format-badge')) $('backup-format-badge').textContent = normalized.formatLabel;
       if ($('backup-preview-meta')) {

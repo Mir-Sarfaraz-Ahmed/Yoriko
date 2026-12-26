@@ -3464,11 +3464,13 @@ function bindEvents() {
     openCategoryModal();
   });
   $('export-pdf-btn')?.addEventListener('click', () => {
-    if (window.innerWidth <= 767) toggleSidebar(false);
+    triggerHaptic(8);
+    closeBackupModal();
     requestExport('pdf');
   });
   $('export-csv-btn')?.addEventListener('click', () => {
-    if (window.innerWidth <= 767) toggleSidebar(false);
+    triggerHaptic(8);
+    closeBackupModal();
     requestExport('csv');
   });
 

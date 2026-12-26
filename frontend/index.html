@@ -35,20 +35,23 @@
       if (isNativeApp || hasAppBypass) {
         document.documentElement.classList.add('bypass-landing');
       }
+      if (!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+        document.documentElement.classList.add('intro-locking');
+      }
     } catch (e) {}
   </script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Native / #app Sun-Cut Launch Intro Overlay -->
-  <div class="native-intro-overlay hidden" id="native-intro-overlay" aria-hidden="true">
-    <div class="native-intro-lockup">
-      <svg width="84" height="84" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" class="yoriko-mark yoriko-suncut">
-        <path class="yoriko-blade-left" d="M 25 25 L 53.5 53.5 L 53.5 68 L 46.5 75 L 46.5 56.4 L 28.4 38.3 Z" fill="#F5F5F7" />
-        <path class="yoriko-blade-right" d="M 75 25 L 71.6 38.3 L 56.4 53.5 L 51.45 48.55 Z" fill="#F5F5F7" />
+  <!-- Unified Split-Layer Sun-Cut FLIP Boot Intro Stage -->
+  <div class="intro-stage" id="intro-stage" aria-hidden="true">
+    <div class="intro-backdrop" id="intro-backdrop"></div>
+    <div class="intro-logo-mover" id="intro-logo-mover">
+      <svg viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" class="yoriko-mark yoriko-suncut intro-mover-svg" id="intro-mover-svg">
+        <path class="yoriko-blade-left" d="M 25 25 L 53.5 53.5 L 53.5 68 L 46.5 75 L 46.5 56.4 L 28.4 38.3 Z" fill="currentColor" />
+        <path class="yoriko-blade-right" d="M 75 25 L 71.6 38.3 L 56.4 53.5 L 51.45 48.55 Z" fill="currentColor" />
         <circle class="yoriko-sun" cx="50" cy="32.5" r="7.5" fill="#D92B2B" />
       </svg>
-      <span class="native-intro-wordmark">yoriko</span>
     </div>
   </div>
 
@@ -57,7 +60,7 @@
     <header class="landing-nav">
       <a class="landing-brand" href="#landing-top" aria-label="Yoriko">
         <span class="yoriko-logo yoriko-logo--horizontal">
-          <svg width="24" height="24" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="yoriko-mark">
+          <svg width="24" height="24" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="yoriko-mark" id="landing-nav-mark">
             <path d="M 25 25 L 53.5 53.5 L 53.5 68 L 46.5 75 L 46.5 56.4 L 28.4 38.3 Z" fill="currentColor" />
             <path d="M 75 25 L 71.6 38.3 L 56.4 53.5 L 51.45 48.55 Z" fill="currentColor" />
             <circle cx="50" cy="32.5" r="7.5" fill="#D92B2B" />
@@ -75,7 +78,7 @@
       <div class="landing-hero">
         <div class="landing-hero-copy">
           <div class="landing-emblem" aria-hidden="true">
-            <svg width="56" height="56" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" class="yoriko-mark yoriko-suncut is-playing">
+            <svg width="56" height="56" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" class="yoriko-mark" id="landing-hero-mark">
               <path class="yoriko-blade-left" d="M 25 25 L 53.5 53.5 L 53.5 68 L 46.5 75 L 46.5 56.4 L 28.4 38.3 Z" fill="currentColor" />
               <path class="yoriko-blade-right" d="M 75 25 L 71.6 38.3 L 56.4 53.5 L 51.45 48.55 Z" fill="currentColor" />
               <circle class="yoriko-sun" cx="50" cy="32.5" r="7.5" fill="#D92B2B" />
@@ -178,7 +181,7 @@
     <div class="auth-card" id="auth-card">
       <div class="auth-brand">
         <span class="yoriko-logo yoriko-logo--stacked" aria-label="Yoriko">
-          <svg width="64" height="64" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="yoriko-mark">
+          <svg width="64" height="64" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="yoriko-mark" id="auth-logo-mark">
             <path class="yoriko-blade-left" d="M 25 25 L 53.5 53.5 L 53.5 68 L 46.5 75 L 46.5 56.4 L 28.4 38.3 Z" fill="currentColor" />
             <path class="yoriko-blade-right" d="M 75 25 L 71.6 38.3 L 56.4 53.5 L 51.45 48.55 Z" fill="currentColor" />
             <circle class="yoriko-sun" cx="50" cy="32.5" r="7.5" fill="#D92B2B" />
@@ -226,7 +229,7 @@
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#overview" aria-label="Yoriko home">
         <span class="yoriko-logo yoriko-logo--horizontal">
-          <svg width="26" height="26" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="yoriko-mark">
+          <svg width="26" height="26" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="yoriko-mark" id="sidebar-logo-mark">
             <path d="M 25 25 L 53.5 53.5 L 53.5 68 L 46.5 75 L 46.5 56.4 L 28.4 38.3 Z" fill="currentColor" />
             <path d="M 75 25 L 71.6 38.3 L 56.4 53.5 L 51.45 48.55 Z" fill="currentColor" />
             <circle cx="50" cy="32.5" r="7.5" fill="#D92B2B" />

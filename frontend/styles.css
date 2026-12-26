@@ -235,10 +235,9 @@ button[aria-busy="true"] {
   to { transform: rotate(360deg); }
 }
 
-/* Auth Screen, Landing Page & Sun-Cut Intro */
+/* Auth Screen, Landing Page & Unified Split-Layer FLIP Intro Stage */
 html.has-session #auth-view,
-html.has-session #landing-view,
-html.has-session #native-intro-overlay {
+html.has-session #landing-view {
   display: none !important;
 }
 
@@ -249,6 +248,11 @@ html:not(.has-session) #app-shell {
 html.is-native #landing-view,
 html.is-native #auth-back-landing {
   display: none !important;
+}
+
+html.intro-locking,
+body.intro-locking {
+  overflow: hidden !important;
 }
 
 /* Sun-Cut SVG Logo Animation */
@@ -307,63 +311,120 @@ html.is-native #auth-back-landing {
   100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 7px rgba(217, 43, 43, 0.42)); }
 }
 
-/* Native Launch Intro Overlay */
-.native-intro-overlay {
+/* Unified Split-Layer FLIP Intro Stage (#intro-stage) */
+.intro-stage {
   position: fixed;
   inset: 0;
-  z-index: 999;
-  display: grid;
-  place-items: center;
-  background: #0A0A0C;
-  padding: env(safe-area-inset-top) 24px env(safe-area-inset-bottom);
-  transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1), transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.native-intro-overlay::before {
-  content: '';
-  position: absolute;
-  width: 320px;
-  height: 320px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(217, 43, 43, 0.2), transparent 68%);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.native-intro-overlay.is-active::before {
-  opacity: 1;
-}
-
-.native-intro-overlay.is-leaving {
-  opacity: 0;
-  transform: scale(1.04);
-  pointer-events: none;
-}
-
-.native-intro-lockup {
+  z-index: 9999;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 16px;
+  justify-content: center;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  overflow: hidden;
+}
+
+.intro-backdrop {
+  position: absolute;
+  inset: 0;
+  background: #0A0A0C;
+  opacity: 1;
+  transition: opacity 550ms ease-out;
+  will-change: opacity;
+}
+
+:root[data-theme="light"] .intro-backdrop {
+  background: #F5F5F7;
+}
+
+.intro-logo-mover {
   position: relative;
   z-index: 1;
-}
-
-.native-intro-wordmark {
-  font-family: 'Space Grotesk', 'Plus Jakarta Sans', system-ui, sans-serif;
-  font-weight: 600;
-  font-size: 32px;
-  line-height: 1;
-  letter-spacing: -0.03em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   color: #F5F5F7;
-  opacity: 0;
-  transform: translateY(8px);
+  transform-origin: center center;
+  transform: translate3d(0, 0, 0) scale(1);
+  will-change: transform, opacity;
 }
 
-.native-intro-overlay.is-active .native-intro-wordmark {
-  animation: yorikoFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.42s forwards;
+:root[data-theme="light"] .intro-logo-mover {
+  color: #0A0A0C;
 }
+
+.intro-mover-svg {
+  width: clamp(96px, 22vw, 132px);
+  height: clamp(96px, 22vw, 132px);
+  display: block;
+}
+
+.intro-stage.is-gliding {
+  pointer-events: none;
+}
+
+.intro-stage.is-gliding .intro-backdrop {
+  opacity: 0;
+}
+
+.intro-stage.is-gliding .intro-logo-mover {
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.intro-stage.is-fading-fallback {
+  pointer-events: none;
+}
+
+.intro-stage.is-fading-fallback .intro-backdrop {
+  opacity: 0;
+  transition: opacity 450ms ease-out;
+}
+
+.intro-stage.is-fading-fallback .intro-logo-mover {
+  opacity: 0;
+  transform: scale(0.88);
+  transition: transform 450ms cubic-bezier(0.22, 1, 0.36, 1), opacity 450ms ease-out;
+}
+
+/* Staggered destination bloom during FLIP glide (never shifts target SVG box) */
+.landing-view.is-intro-blooming .landing-headline,
+.landing-view.is-intro-blooming .landing-subtitle,
+.landing-view.is-intro-blooming .landing-cta-row,
+.landing-view.is-intro-blooming .landing-preview-wrap,
+.landing-view.is-intro-blooming .landing-bento,
+.landing-view.is-intro-blooming .landing-nav,
+.landing-view.is-intro-blooming .landing-footer {
+  opacity: 0;
+  animation: yorikoFadeUp 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.landing-view.is-intro-blooming .landing-nav { animation-delay: 0ms; }
+.landing-view.is-intro-blooming .landing-headline { animation-delay: 60ms; }
+.landing-view.is-intro-blooming .landing-subtitle { animation-delay: 110ms; }
+.landing-view.is-intro-blooming .landing-cta-row { animation-delay: 160ms; }
+.landing-view.is-intro-blooming .landing-preview-wrap { animation-delay: 180ms; }
+.landing-view.is-intro-blooming .landing-bento { animation-delay: 240ms; }
+.landing-view.is-intro-blooming .landing-footer { animation-delay: 280ms; }
+
+/* Auth card bloom during FLIP glide keeps #auth-logo-mark bounding box locked */
+.auth-card.is-intro-blooming .yoriko-wordmark,
+.auth-card.is-intro-blooming .auth-subtitle,
+.auth-card.is-intro-blooming .auth-tabs,
+.auth-card.is-intro-blooming .auth-field,
+.auth-card.is-intro-blooming .auth-submit,
+.auth-card.is-intro-blooming .auth-back-link {
+  opacity: 0;
+  animation: yorikoFadeUp 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.auth-card.is-intro-blooming .yoriko-wordmark { animation-delay: 40ms; }
+.auth-card.is-intro-blooming .auth-subtitle { animation-delay: 90ms; }
+.auth-card.is-intro-blooming .auth-tabs { animation-delay: 130ms; }
+.auth-card.is-intro-blooming .auth-field:nth-child(1) { animation-delay: 170ms; }
+.auth-card.is-intro-blooming .auth-field:nth-child(2) { animation-delay: 210ms; }
+.auth-card.is-intro-blooming .auth-field:nth-child(3) { animation-delay: 250ms; }
+.auth-card.is-intro-blooming .auth-submit { animation-delay: 290ms; }
+.auth-card.is-intro-blooming .auth-back-link { animation-delay: 320ms; }
 
 @keyframes yorikoFadeUp {
   0% { opacity: 0; transform: translateY(10px); }
@@ -4571,16 +4632,32 @@ tbody tr:last-child td {
     scroll-behavior: auto !important;
   }
 
+  .intro-stage {
+    display: none !important;
+  }
+
   .yoriko-suncut .yoriko-blade-left,
   .yoriko-suncut .yoriko-blade-right,
   .yoriko-suncut .yoriko-sun,
-  .native-intro-wordmark,
   .auth-card.is-entering,
   .auth-card.is-entering .auth-brand,
   .auth-card.is-entering .auth-subtitle,
   .auth-card.is-entering .auth-tabs,
   .auth-card.is-entering .auth-field,
-  .auth-card.is-entering .auth-submit {
+  .auth-card.is-entering .auth-submit,
+  .auth-card.is-intro-blooming .yoriko-wordmark,
+  .auth-card.is-intro-blooming .auth-subtitle,
+  .auth-card.is-intro-blooming .auth-tabs,
+  .auth-card.is-intro-blooming .auth-field,
+  .auth-card.is-intro-blooming .auth-submit,
+  .auth-card.is-intro-blooming .auth-back-link,
+  .landing-view.is-intro-blooming .landing-headline,
+  .landing-view.is-intro-blooming .landing-subtitle,
+  .landing-view.is-intro-blooming .landing-cta-row,
+  .landing-view.is-intro-blooming .landing-preview-wrap,
+  .landing-view.is-intro-blooming .landing-bento,
+  .landing-view.is-intro-blooming .landing-nav,
+  .landing-view.is-intro-blooming .landing-footer {
     opacity: 1 !important;
     transform: none !important;
   }

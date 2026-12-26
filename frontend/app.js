@@ -469,61 +469,190 @@ function triggerAuthShake() {
   card.classList.add('auth-shake');
 }
 
-function showLandingView() {
+function showLandingView(options = {}) {
+  const { fromIntro = false } = options;
   document.documentElement.classList.remove('has-session');
   $('app-shell')?.classList.add('hidden');
   $('app-shell')?.classList.remove('sheet-open');
   $('auth-view')?.classList.add('hidden');
-  $('native-intro-overlay')?.classList.add('hidden');
 
   const landing = $('landing-view');
   if (!landing) return;
   landing.classList.remove('hidden');
 
-  // Replay Sun-Cut animation on landing emblem
-  const emblem = landing.querySelector('.yoriko-suncut');
+  const emblem = $('landing-hero-mark');
   if (emblem) {
-    emblem.classList.remove('is-playing');
-    void emblem.getBoundingClientRect();
-    emblem.classList.add('is-playing');
+    // Never replay duplicate Sun-Cut when handed off from #intro-stage
+    emblem.classList.remove('yoriko-suncut', 'is-playing');
+    if (!fromIntro) {
+      emblem.classList.add('yoriko-suncut');
+      void emblem.getBoundingClientRect();
+      emblem.classList.add('is-playing');
+    }
   }
-  triggerViewFade(landing);
+  if (!fromIntro) {
+    triggerViewFade(landing);
+  }
 }
 
-let introPlaying = false;
-function playNativeIntroThenAuth() {
-  const overlay = $('native-intro-overlay');
+let bootIntroStarted = false;
+let bootIntroFinished = false;
+
+function unlockIntroScroll() {
+  document.documentElement.classList.remove('intro-locking');
+  document.body.classList.remove('intro-locking');
+}
+
+function dismissIntroImmediately() {
+  bootIntroFinished = true;
+  const stage = $('intro-stage');
+  if (stage) stage.classList.add('hidden');
+  unlockIntroScroll();
+}
+
+function isElementVisibleInViewport(el) {
+  if (!el) return false;
+  const rect = el.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  const style = window.getComputedStyle(el);
+  if (style.display === 'none' || style.opacity === '0') return false;
+  return (
+    rect.right > 0 &&
+    rect.left < window.innerWidth &&
+    rect.bottom > 0 &&
+    rect.top < window.innerHeight
+  );
+}
+
+function resolveIntroTargetSvg(destination) {
+  if (destination === 'landing') {
+    const heroMark = $('landing-hero-mark');
+    if (isElementVisibleInViewport(heroMark)) return heroMark;
+    const navMark = $('landing-nav-mark');
+    if (isElementVisibleInViewport(navMark)) return navMark;
+    return null;
+  }
+  if (destination === 'auth') {
+    const authMark = $('auth-logo-mark');
+    return isElementVisibleInViewport(authMark) ? authMark : null;
+  }
+  if (destination === 'app') {
+    const sidebarMark = $('sidebar-logo-mark');
+    return isElementVisibleInViewport(sidebarMark) ? sidebarMark : null;
+  }
+  return null;
+}
+
+function triggerDestinationBloom(destination) {
+  if (destination === 'landing') {
+    const landing = $('landing-view');
+    if (landing) {
+      landing.classList.remove('is-intro-blooming');
+      void landing.offsetWidth;
+      landing.classList.add('is-intro-blooming');
+      setTimeout(() => landing.classList.remove('is-intro-blooming'), 850);
+    }
+  } else if (destination === 'auth') {
+    const card = $('auth-card');
+    if (card) {
+      card.classList.remove('is-entering', 'is-intro-blooming');
+      void card.offsetWidth;
+      card.classList.add('is-intro-blooming');
+      setTimeout(() => card.classList.remove('is-intro-blooming'), 850);
+    }
+  }
+}
+
+/**
+ * Three-Phase FLIP Shared-Element Boot Intro:
+ * Phase 1 (0 -> 850ms): Centered Sun-Cut Y mark on solid backdrop.
+ * Phase 2 (850 -> 1470ms): Backdrop fades + mover glides pixel-exact into target SVG.
+ * Phase 3: Same-frame handoff restoring targetSvg visibility & removing #intro-stage.
+ */
+function runBootIntro(destination) {
+  if (bootIntroStarted || bootIntroFinished) return;
+  bootIntroStarted = true;
+
+  const stage = $('intro-stage');
+  const mover = $('intro-logo-mover');
+  const moverSvg = $('intro-mover-svg');
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (!overlay || reducedMotion || introPlaying) {
-    showAuthView('', 'login', true);
+
+  if (!stage || !mover || !moverSvg || reducedMotion) {
+    dismissIntroImmediately();
     return;
   }
 
-  introPlaying = true;
-  document.documentElement.classList.remove('has-session');
-  $('app-shell')?.classList.add('hidden');
-  $('landing-view')?.classList.add('hidden');
-  $('auth-view')?.classList.add('hidden');
+  document.documentElement.classList.add('intro-locking');
+  document.body.classList.add('intro-locking');
+  stage.classList.remove('hidden', 'is-gliding', 'is-fading-fallback');
 
-  overlay.classList.remove('hidden', 'is-leaving');
-  overlay.classList.add('is-active');
-  const mark = overlay.querySelector('.yoriko-suncut');
-  if (mark) {
-    mark.classList.remove('is-playing');
-    void mark.getBoundingClientRect();
-    mark.classList.add('is-playing');
+  // Resolve target SVG while destination view is already laid out behind backdrop
+  const targetSvg = resolveIntroTargetSvg(destination);
+  if (targetSvg) {
+    targetSvg.style.visibility = 'hidden';
   }
 
-  // ~1.0s Sun-Cut intro, then smooth crossfade into the Auth card
+  // Phase 1: Start centered Sun-Cut animation
+  moverSvg.classList.remove('is-playing');
+  void moverSvg.getBoundingClientRect();
+  moverSvg.classList.add('is-playing');
+
+  let handedOff = false;
+  const finishHandoff = () => {
+    if (handedOff) return;
+    handedOff = true;
+    bootIntroFinished = true;
+    // Restore target SVG & hide stage in the exact same frame for zero flicker
+    if (targetSvg) {
+      targetSvg.style.visibility = '';
+    }
+    stage.classList.add('hidden');
+    stage.classList.remove('is-gliding', 'is-fading-fallback');
+    mover.style.transform = '';
+    unlockIntroScroll();
+  };
+
+  // Phase 2: Backdrop Fade + FLIP Logo Glide (at 850ms)
   setTimeout(() => {
-    overlay.classList.add('is-leaving');
-    showAuthView('', 'login', true);
+    const liveTarget = targetSvg && isElementVisibleInViewport(targetSvg) ? targetSvg : null;
+    if (!liveTarget) {
+      if (targetSvg) targetSvg.style.visibility = '';
+      stage.classList.add('is-fading-fallback');
+      setTimeout(finishHandoff, 480);
+      return;
+    }
+
+    const startRect = moverSvg.getBoundingClientRect();
+    const targetRect = liveTarget.getBoundingClientRect();
+
+    const dx = (targetRect.left + targetRect.width / 2) - (startRect.left + startRect.width / 2);
+    const dy = (targetRect.top + targetRect.height / 2) - (startRect.top + startRect.height / 2);
+    const scale = targetRect.width / startRect.width;
+
+    // Force layout read before applying transition
+    void mover.offsetWidth;
+
+    const onTransitionEnd = (e) => {
+      if (e.target === mover && e.propertyName === 'transform') {
+        mover.removeEventListener('transitionend', onTransitionEnd);
+        finishHandoff();
+      }
+    };
+    mover.addEventListener('transitionend', onTransitionEnd);
+
+    // Phase 3 safety fallback in case transitionend doesn't fire
     setTimeout(() => {
-      overlay.classList.add('hidden');
-      overlay.classList.remove('is-active', 'is-leaving');
-      introPlaying = false;
-    }, 380);
-  }, 980);
+      mover.removeEventListener('transitionend', onTransitionEnd);
+      finishHandoff();
+    }, 750);
+
+    requestAnimationFrame(() => {
+      stage.classList.add('is-gliding');
+      mover.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+      setTimeout(() => triggerDestinationBloom(destination), 120);
+    });
+  }, 850);
 }
 
 function showAuthView(errorMessage = '', mode = null, animateEnter = true) {
@@ -554,14 +683,16 @@ function showAuthView(errorMessage = '', mode = null, animateEnter = true) {
   }
 }
 
-function showAppShell() {
+function showAppShell(options = {}) {
+  const { fromIntro = false } = options;
   document.documentElement.classList.add('has-session');
   $('landing-view')?.classList.add('hidden');
-  $('native-intro-overlay')?.classList.add('hidden');
   $('auth-view').classList.add('hidden');
   const appShell = $('app-shell');
   appShell.classList.remove('hidden');
-  triggerViewFade(appShell);
+  if (!fromIntro) {
+    triggerViewFade(appShell);
+  }
   renderAll();
 }
 
@@ -648,9 +779,14 @@ async function handleAuthSubmit(event) {
   }
 }
 
-async function bootstrapSignedInSession() {
+async function bootstrapSignedInSession(options = {}) {
+  const { fromIntro = false } = options;
   await refreshFromDexie();
-  showAppShell();
+  showAppShell({ fromIntro });
+  if (fromIntro) {
+    // Wait for real layout behind backdrop, then launch FLIP intro into dashboard
+    requestAnimationFrame(() => runBootIntro('app'));
+  }
   const syncRes = await syncAndRefresh(false);
   const userId = getCurrentUserId();
   if (userId && syncRes?.ok) {
@@ -4579,7 +4715,8 @@ async function init() {
   window.addEventListener('resize', applySidebarState);
 
   if (!isSupabaseConfigured) {
-    showAuthView('Supabase is not configured yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to frontend/.env.local and rebuild.');
+    showAuthView('Supabase is not configured yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to frontend/.env.local and rebuild.', 'login', false);
+    runBootIntro('auth');
     return;
   }
 
@@ -4601,17 +4738,20 @@ async function init() {
     if (session?.user) {
       state.session = session;
       state.user = session.user;
-      await bootstrapSignedInSession();
+      await bootstrapSignedInSession({ fromIntro: true });
     } else {
       await clearSession(false);
       if (shouldBypassLanding()) {
-        playNativeIntroThenAuth();
+        showAuthView('', 'login', false);
+        requestAnimationFrame(() => runBootIntro('auth'));
       } else {
-        showLandingView();
+        showLandingView({ fromIntro: true });
+        requestAnimationFrame(() => runBootIntro('landing'));
       }
     }
   } catch (err) {
-    showAuthView(err?.message || 'Unable to verify session. Please sign in.', 'login', true);
+    showAuthView(err?.message || 'Unable to verify session. Please sign in.', 'login', false);
+    requestAnimationFrame(() => runBootIntro('auth'));
   }
 }
 

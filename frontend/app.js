@@ -438,15 +438,112 @@ async function clearSession(wipeDb = true) {
   document.documentElement.classList.remove('has-session');
 }
 
-// Auth Views
-function showAuthView(errorMessage = '') {
+// Environment Detection & Auth / Landing Views
+function isNativePlatform() {
+  return Boolean(window.Capacitor?.isNativePlatform?.());
+}
+
+function shouldBypassLanding() {
+  if (isNativePlatform()) return true;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return window.location.hash === '#app' || params.get('app') === '1';
+  } catch {
+    return false;
+  }
+}
+
+function triggerAuthCardEnter() {
+  const card = $('auth-card');
+  if (!card) return;
+  card.classList.remove('is-entering');
+  void card.offsetWidth;
+  card.classList.add('is-entering');
+}
+
+function triggerAuthShake() {
+  const card = $('auth-card');
+  if (!card) return;
+  card.classList.remove('auth-shake');
+  void card.offsetWidth;
+  card.classList.add('auth-shake');
+}
+
+function showLandingView() {
   document.documentElement.classList.remove('has-session');
+  $('app-shell')?.classList.add('hidden');
+  $('app-shell')?.classList.remove('sheet-open');
+  $('auth-view')?.classList.add('hidden');
+  $('native-intro-overlay')?.classList.add('hidden');
+
+  const landing = $('landing-view');
+  if (!landing) return;
+  landing.classList.remove('hidden');
+
+  // Replay Sun-Cut animation on landing emblem
+  const emblem = landing.querySelector('.yoriko-suncut');
+  if (emblem) {
+    emblem.classList.remove('is-playing');
+    void emblem.getBoundingClientRect();
+    emblem.classList.add('is-playing');
+  }
+  triggerViewFade(landing);
+}
+
+let introPlaying = false;
+function playNativeIntroThenAuth() {
+  const overlay = $('native-intro-overlay');
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!overlay || reducedMotion || introPlaying) {
+    showAuthView('', 'login', true);
+    return;
+  }
+
+  introPlaying = true;
+  document.documentElement.classList.remove('has-session');
+  $('app-shell')?.classList.add('hidden');
+  $('landing-view')?.classList.add('hidden');
+  $('auth-view')?.classList.add('hidden');
+
+  overlay.classList.remove('hidden', 'is-leaving');
+  overlay.classList.add('is-active');
+  const mark = overlay.querySelector('.yoriko-suncut');
+  if (mark) {
+    mark.classList.remove('is-playing');
+    void mark.getBoundingClientRect();
+    mark.classList.add('is-playing');
+  }
+
+  // ~1.0s Sun-Cut intro, then smooth crossfade into the Auth card
+  setTimeout(() => {
+    overlay.classList.add('is-leaving');
+    showAuthView('', 'login', true);
+    setTimeout(() => {
+      overlay.classList.add('hidden');
+      overlay.classList.remove('is-active', 'is-leaving');
+      introPlaying = false;
+    }, 380);
+  }, 980);
+}
+
+function showAuthView(errorMessage = '', mode = null, animateEnter = true) {
+  document.documentElement.classList.remove('has-session');
+  $('landing-view')?.classList.add('hidden');
   const authView = $('auth-view');
   const appShell = $('app-shell');
   appShell.classList.add('hidden');
   appShell.classList.remove('sheet-open');
   authView.classList.remove('hidden');
-  triggerViewFade(authView);
+
+  const backBtn = $('auth-back-landing');
+  if (backBtn) backBtn.classList.toggle('hidden', isNativePlatform());
+
+  if (mode === 'login' || mode === 'register') {
+    setAuthMode(mode);
+  }
+  if (animateEnter) {
+    triggerAuthCardEnter();
+  }
 
   const errEl = $('auth-error');
   if (errorMessage) {
@@ -459,6 +556,8 @@ function showAuthView(errorMessage = '') {
 
 function showAppShell() {
   document.documentElement.classList.add('has-session');
+  $('landing-view')?.classList.add('hidden');
+  $('native-intro-overlay')?.classList.add('hidden');
   $('auth-view').classList.add('hidden');
   const appShell = $('app-shell');
   appShell.classList.remove('hidden');
@@ -470,6 +569,8 @@ function setAuthMode(mode) {
   triggerHaptic(8);
   state.authMode = mode;
   const isRegister = mode === 'register';
+  const tabsEl = $('auth-tabs');
+  if (tabsEl) tabsEl.dataset.mode = isRegister ? 'register' : 'login';
   $('auth-tab-login').classList.toggle('active', !isRegister);
   $('auth-tab-register').classList.toggle('active', isRegister);
   $('auth-tab-login').setAttribute('aria-selected', String(!isRegister));
@@ -490,6 +591,7 @@ async function handleAuthSubmit(event) {
   if (!isSupabaseConfigured) {
     errEl.textContent = 'Supabase is not configured yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to frontend/.env.local and rebuild.';
     errEl.classList.remove('hidden');
+    triggerAuthShake();
     return;
   }
 
@@ -500,11 +602,13 @@ async function handleAuthSubmit(event) {
   if (state.authMode === 'register' && !fullName) {
     errEl.textContent = 'Full name is required.';
     errEl.classList.remove('hidden');
+    triggerAuthShake();
     return;
   }
   if (!email || password.length < 6) {
     errEl.textContent = 'Enter a valid email and a password of at least 6 characters.';
     errEl.classList.remove('hidden');
+    triggerAuthShake();
     return;
   }
 
@@ -537,6 +641,7 @@ async function handleAuthSubmit(event) {
   } catch (err) {
     errEl.textContent = err?.message || 'Authentication failed.';
     errEl.classList.remove('hidden');
+    triggerAuthShake();
   } finally {
     state.isAuthenticating = false;
     setButtonBusy(submitBtn, false, '', idleLabel);
@@ -3391,6 +3496,32 @@ function toggleSidebar(open) {
 
 // Event Listeners & Boot
 function bindEvents() {
+  // Landing page CTAs -> smooth transition into Auth screen
+  $('landing-nav-signin')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    showAuthView('', 'login', true);
+  });
+  $('landing-signin')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    showAuthView('', 'login', true);
+  });
+  $('landing-nav-open')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    showAuthView('', 'register', true);
+  });
+  $('landing-get-started')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    showAuthView('', 'register', true);
+  });
+  $('landing-launch-cta')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    showAuthView('', 'register', true);
+  });
+  $('auth-back-landing')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    if (!isNativePlatform()) showLandingView();
+  });
+
   $('auth-tab-login').addEventListener('click', () => setAuthMode('login'));
   $('auth-tab-register').addEventListener('click', () => setAuthMode('register'));
   $('auth-form').addEventListener('submit', handleAuthSubmit);
@@ -4455,7 +4586,8 @@ async function init() {
   onAuthStateChange(async (event, session) => {
     if (event === 'SIGNED_OUT') {
       await clearSession(false);
-      showAuthView();
+      if (isNativePlatform()) showAuthView('', 'login', true);
+      else showLandingView();
       return;
     }
     if (session?.user) {
@@ -4472,10 +4604,14 @@ async function init() {
       await bootstrapSignedInSession();
     } else {
       await clearSession(false);
-      showAuthView();
+      if (shouldBypassLanding()) {
+        playNativeIntroThenAuth();
+      } else {
+        showLandingView();
+      }
     }
   } catch (err) {
-    showAuthView(err?.message || 'Unable to verify session. Please sign in.');
+    showAuthView(err?.message || 'Unable to verify session. Please sign in.', 'login', true);
   }
 }
 

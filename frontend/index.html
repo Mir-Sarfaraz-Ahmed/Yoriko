@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#0A0A0C">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Yoriko — Personal Finance Manager</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -26,27 +27,169 @@
       if (localStorage.getItem('yoriko_supabase_auth')) {
         document.documentElement.classList.add('has-session');
       }
+      var isNativeApp = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+      var hasAppBypass = location.hash === '#app' || new URLSearchParams(location.search).get('app') === '1';
+      if (isNativeApp) {
+        document.documentElement.classList.add('is-native');
+      }
+      if (isNativeApp || hasAppBypass) {
+        document.documentElement.classList.add('bypass-landing');
+      }
     } catch (e) {}
   </script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Auth Screen (shown when logged out) -->
-  <section class="auth-view" id="auth-view" aria-label="Authentication">
-    <div class="auth-card">
-      <div class="auth-brand">
-        <span class="yoriko-logo yoriko-logo--stacked" aria-label="Yoriko">
-          <svg width="64" height="64" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="yoriko-mark">
+  <!-- Native / #app Sun-Cut Launch Intro Overlay -->
+  <div class="native-intro-overlay hidden" id="native-intro-overlay" aria-hidden="true">
+    <div class="native-intro-lockup">
+      <svg width="84" height="84" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" class="yoriko-mark yoriko-suncut">
+        <path class="yoriko-blade-left" d="M 25 25 L 53.5 53.5 L 53.5 68 L 46.5 75 L 46.5 56.4 L 28.4 38.3 Z" fill="#F5F5F7" />
+        <path class="yoriko-blade-right" d="M 75 25 L 71.6 38.3 L 56.4 53.5 L 51.45 48.55 Z" fill="#F5F5F7" />
+        <circle class="yoriko-sun" cx="50" cy="32.5" r="7.5" fill="#D92B2B" />
+      </svg>
+      <span class="native-intro-wordmark">yoriko</span>
+    </div>
+  </div>
+
+  <!-- OLED Web Landing Page (shown when logged out on web without #app) -->
+  <section class="landing-view hidden" id="landing-view" aria-label="Welcome to Yoriko">
+    <header class="landing-nav">
+      <a class="landing-brand" href="#landing-top" aria-label="Yoriko">
+        <span class="yoriko-logo yoriko-logo--horizontal">
+          <svg width="24" height="24" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="yoriko-mark">
             <path d="M 25 25 L 53.5 53.5 L 53.5 68 L 46.5 75 L 46.5 56.4 L 28.4 38.3 Z" fill="currentColor" />
             <path d="M 75 25 L 71.6 38.3 L 56.4 53.5 L 51.45 48.55 Z" fill="currentColor" />
             <circle cx="50" cy="32.5" r="7.5" fill="#D92B2B" />
+          </svg>
+          <span class="yoriko-wordmark yoriko-wordmark--horizontal">yoriko</span>
+        </span>
+      </a>
+      <nav class="landing-nav-actions" aria-label="Landing actions">
+        <button type="button" class="landing-ghost-btn" id="landing-nav-signin">Sign in</button>
+        <button type="button" class="landing-crimson-btn" id="landing-nav-open">Open App</button>
+      </nav>
+    </header>
+
+    <div class="landing-content" id="landing-top">
+      <div class="landing-hero">
+        <div class="landing-hero-copy">
+          <div class="landing-emblem" aria-hidden="true">
+            <svg width="56" height="56" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" class="yoriko-mark yoriko-suncut is-playing">
+              <path class="yoriko-blade-left" d="M 25 25 L 53.5 53.5 L 53.5 68 L 46.5 75 L 46.5 56.4 L 28.4 38.3 Z" fill="currentColor" />
+              <path class="yoriko-blade-right" d="M 75 25 L 71.6 38.3 L 56.4 53.5 L 51.45 48.55 Z" fill="currentColor" />
+              <circle class="yoriko-sun" cx="50" cy="32.5" r="7.5" fill="#D92B2B" />
+            </svg>
+          </div>
+          <h1 class="landing-headline">Calm clarity for your money.</h1>
+          <p class="landing-subtitle">Offline-first wallets, expenses, and IOUs—instant on mobile, synced everywhere.</p>
+          <div class="landing-cta-row">
+            <button type="button" class="landing-crimson-btn landing-cta-lg" id="landing-get-started">
+              <span>Get Started</span>
+              <span aria-hidden="true">→</span>
+            </button>
+            <button type="button" class="landing-ghost-btn landing-cta-lg" id="landing-signin">Sign in</button>
+          </div>
+        </div>
+
+        <div class="landing-preview-wrap" aria-label="Yoriko dashboard preview">
+          <div class="landing-preview-card">
+            <div class="preview-card-top">
+              <span class="preview-eyebrow">TOTAL BALANCE</span>
+              <span class="preview-sync-pill"><i aria-hidden="true"></i> Synced</span>
+            </div>
+            <div class="preview-balance">₹48,250.00</div>
+            <div class="preview-wallets">
+              <span class="preview-chip"><em style="background:#30d158"></em>Cash</span>
+              <span class="preview-chip"><em style="background:#0a84ff"></em>HDFC Bank</span>
+              <span class="preview-chip"><em style="background:#bf5af2"></em>UPI</span>
+            </div>
+            <div class="preview-divider"></div>
+            <div class="preview-tx-list">
+              <div class="preview-tx-row">
+                <span class="preview-tx-icon income">↙</span>
+                <div class="preview-tx-copy">
+                  <strong>Freelance Retainer</strong>
+                  <span>Income · HDFC Bank</span>
+                </div>
+                <span class="preview-tx-amt income">+₹15,000</span>
+              </div>
+              <div class="preview-tx-row">
+                <span class="preview-tx-icon expense">↗</span>
+                <div class="preview-tx-copy">
+                  <strong>Coffee &amp; Groceries</strong>
+                  <span>Expense · UPI</span>
+                </div>
+                <span class="preview-tx-amt expense">−₹420</span>
+              </div>
+              <div class="preview-tx-row">
+                <span class="preview-tx-icon transfer">⇄</span>
+                <div class="preview-tx-copy">
+                  <strong>ATM Withdrawal</strong>
+                  <span>Transfer · HDFC → Cash</span>
+                </div>
+                <span class="preview-tx-amt transfer">₹2,500</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section class="landing-bento" aria-label="Key features">
+        <article class="bento-card">
+          <div class="bento-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </div>
+          <h2>Offline-First Speed</h2>
+          <p>Instant writes to IndexedDB with zero loading spinners—log expenses anywhere, even without signal.</p>
+        </article>
+        <article class="bento-card">
+          <div class="bento-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.4 6.4L3 16"/><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8"/><polyline points="3 21 3 16 8 16"/><polyline points="16 8 21 8 21 3"/></svg>
+          </div>
+          <h2>Seamless Cloud Sync</h2>
+          <p>Conflict-safe delta sync queues every change and reconciles automatically across devices via Supabase.</p>
+        </article>
+        <article class="bento-card">
+          <div class="bento-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          </div>
+          <h2>Built for OLED &amp; Mobile</h2>
+          <p>True <code>#0A0A0C</code> dark canvas, safe-area tuned sheets, and Capacitor-ready native polish.</p>
+        </article>
+      </section>
+    </div>
+
+    <footer class="landing-footer">
+      <span class="yoriko-logo yoriko-logo--horizontal">
+        <svg width="20" height="20" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="yoriko-mark">
+          <path d="M 25 25 L 53.5 53.5 L 53.5 68 L 46.5 75 L 46.5 56.4 L 28.4 38.3 Z" fill="currentColor" />
+          <path d="M 75 25 L 71.6 38.3 L 56.4 53.5 L 51.45 48.55 Z" fill="currentColor" />
+          <circle cx="50" cy="32.5" r="7.5" fill="#D92B2B" />
+        </svg>
+        <span class="yoriko-wordmark" style="font-size:15px;">yoriko</span>
+      </span>
+      <button type="button" class="landing-ghost-btn" id="landing-launch-cta">Launch Yoriko →</button>
+    </footer>
+  </section>
+
+  <!-- Auth Screen (shown when logged out) -->
+  <section class="auth-view hidden" id="auth-view" aria-label="Authentication">
+    <div class="auth-card" id="auth-card">
+      <div class="auth-brand">
+        <span class="yoriko-logo yoriko-logo--stacked" aria-label="Yoriko">
+          <svg width="64" height="64" viewBox="22 22 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="yoriko-mark">
+            <path class="yoriko-blade-left" d="M 25 25 L 53.5 53.5 L 53.5 68 L 46.5 75 L 46.5 56.4 L 28.4 38.3 Z" fill="currentColor" />
+            <path class="yoriko-blade-right" d="M 75 25 L 71.6 38.3 L 56.4 53.5 L 51.45 48.55 Z" fill="currentColor" />
+            <circle class="yoriko-sun" cx="50" cy="32.5" r="7.5" fill="#D92B2B" />
           </svg>
           <span class="yoriko-wordmark yoriko-wordmark--stacked">yoriko</span>
         </span>
       </div>
       <p class="auth-subtitle">Sign in to manage your accounts and transactions.</p>
 
-      <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+      <div class="auth-tabs" id="auth-tabs" role="tablist" aria-label="Authentication mode" data-mode="login">
+        <span class="auth-tab-indicator" aria-hidden="true"></span>
         <button type="button" class="auth-tab active" id="auth-tab-login" data-mode="login" role="tab" aria-selected="true">Sign in</button>
         <button type="button" class="auth-tab" id="auth-tab-register" data-mode="register" role="tab" aria-selected="false">Create account</button>
       </div>
@@ -73,6 +216,8 @@
           <span>Sign in</span>
         </button>
       </form>
+
+      <button type="button" class="auth-back-link" id="auth-back-landing">← Back to overview</button>
     </div>
   </section>
 

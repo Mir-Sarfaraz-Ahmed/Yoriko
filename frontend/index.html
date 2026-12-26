@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-accent="emerald">
+<html lang="en" data-theme="dark" data-accent="crimson">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -17,13 +17,13 @@
   <script>
     try {
       var savedTheme = localStorage.getItem('yoriko_theme');
-      var savedAccent = localStorage.getItem('yoriko_accent');
+      var savedAccent = (localStorage.getItem('yoriko_accent') || '').toLowerCase();
+      var accentMap = { crimson: 'crimson', emerald: 'emerald', sky: 'sky', cyan: 'sky', mono: 'mono', obsidian: 'mono', pink: 'crimson', amber: 'crimson', violet: 'crimson' };
+      var resolvedAccent = accentMap[savedAccent] || 'crimson';
       if (savedTheme === 'light' || savedTheme === 'dark') {
         document.documentElement.dataset.theme = savedTheme;
       }
-      if (savedAccent) {
-        document.documentElement.dataset.accent = savedAccent;
-      }
+      document.documentElement.dataset.accent = resolvedAccent;
       if (localStorage.getItem('yoriko_supabase_auth')) {
         document.documentElement.classList.add('has-session');
       }
@@ -300,22 +300,17 @@
       </nav>
 
       <div class="sidebar-bottom">
-        <!-- Theme & Accent Picker -->
-        <div class="theme-picker" id="theme-picker">
-          <div class="theme-picker-head">
-            <span class="side-label">APPEARANCE</span>
-            <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle dark or light theme" title="Switch theme">
-              <span class="theme-toggle-icon" id="theme-toggle-icon">☾</span>
-              <span id="theme-toggle-label">Dark</span>
-            </button>
-          </div>
-          <div class="accent-swatches" role="group" aria-label="Accent color">
-            <button type="button" class="accent-swatch active" data-accent-choice="emerald" aria-label="Emerald accent" title="Emerald"></button>
-            <button type="button" class="accent-swatch" data-accent-choice="cyan" aria-label="Cyan accent" title="Cyan"></button>
-            <button type="button" class="accent-swatch" data-accent-choice="pink" aria-label="Pink accent" title="Pink"></button>
-            <button type="button" class="accent-swatch" data-accent-choice="amber" aria-label="Amber accent" title="Amber"></button>
-            <button type="button" class="accent-swatch" data-accent-choice="violet" aria-label="Violet accent" title="Violet"></button>
-          </div>
+        <!-- Slim Light / Dark Segmented Switch -->
+        <div class="sidebar-mode-switch" id="sidebar-mode-switch" role="group" aria-label="Color mode" data-mode="dark">
+          <span class="sidebar-mode-thumb" aria-hidden="true"></span>
+          <button type="button" class="sidebar-mode-btn" id="mode-btn-light" data-mode-choice="light" aria-pressed="false">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+            <span>Light</span>
+          </button>
+          <button type="button" class="sidebar-mode-btn active" id="mode-btn-dark" data-mode-choice="dark" aria-pressed="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            <span>Dark</span>
+          </button>
         </div>
 
         <div class="side-label">YOUR SPACE</div>
@@ -1085,6 +1080,68 @@
             <button type="button" class="profile-initials-btn" id="profile-avatar-initials-btn">Use Initials</button>
           </div>
           <div class="preset-avatar-grid" id="preset-avatar-grid" role="radiogroup" aria-label="Preset avatars"></div>
+        </div>
+
+        <div class="profile-theme-section">
+          <span class="form-label" style="margin:0 0 10px;">App Theme</span>
+          <div class="profile-theme-grid" id="profile-theme-grid" role="radiogroup" aria-label="App theme">
+            <button type="button" class="theme-card active" data-theme-choice="crimson" role="radio" aria-checked="true">
+              <span class="theme-card-top">
+                <span class="theme-card-swatches" aria-hidden="true">
+                  <i style="background:#D92B2B"></i>
+                  <i style="background:#22C55E"></i>
+                  <i style="background:#F97316"></i>
+                </span>
+                <span class="theme-card-check" aria-hidden="true">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                </span>
+              </span>
+              <strong>Yoriko Crimson</strong>
+              <span class="theme-card-desc">Signature red</span>
+            </button>
+            <button type="button" class="theme-card" data-theme-choice="emerald" role="radio" aria-checked="false">
+              <span class="theme-card-top">
+                <span class="theme-card-swatches" aria-hidden="true">
+                  <i style="background:#10B981"></i>
+                  <i style="background:#34D399"></i>
+                  <i style="background:#E06D53"></i>
+                </span>
+                <span class="theme-card-check" aria-hidden="true">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                </span>
+              </span>
+              <strong>Matcha Emerald</strong>
+              <span class="theme-card-desc">Calm botanical</span>
+            </button>
+            <button type="button" class="theme-card" data-theme-choice="sky" role="radio" aria-checked="false">
+              <span class="theme-card-top">
+                <span class="theme-card-swatches" aria-hidden="true">
+                  <i style="background:#3B82F6"></i>
+                  <i style="background:#38BDF8"></i>
+                  <i style="background:#F472B6"></i>
+                </span>
+                <span class="theme-card-check" aria-hidden="true">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                </span>
+              </span>
+              <strong>Kyoto Sky</strong>
+              <span class="theme-card-desc">Crisp fintech</span>
+            </button>
+            <button type="button" class="theme-card" data-theme-choice="mono" role="radio" aria-checked="false">
+              <span class="theme-card-top">
+                <span class="theme-card-swatches" aria-hidden="true">
+                  <i class="swatch-mono-primary"></i>
+                  <i class="swatch-mono-inflow"></i>
+                  <i class="swatch-mono-outflow"></i>
+                </span>
+                <span class="theme-card-check" aria-hidden="true">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                </span>
+              </span>
+              <strong>Obsidian Mono</strong>
+              <span class="theme-card-desc">Pure editorial</span>
+            </button>
+          </div>
         </div>
 
         <p class="form-error hidden" id="profile-form-error" role="alert"></p>

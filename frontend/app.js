@@ -141,7 +141,7 @@ const state = {
   isAuthenticating: false,
   isOffline: !navigator.onLine,
   theme: localStorage.getItem(STORAGE_KEYS.theme) || 'dark',
-  accent: localStorage.getItem(STORAGE_KEYS.accent) || 'emerald',
+  accent: normalizeThemeAccent(localStorage.getItem(STORAGE_KEYS.accent)),
   avatar: localStorage.getItem(STORAGE_KEYS.avatar) || '',
   pendingAvatar: '',
   sidebarCollapsed: localStorage.getItem(STORAGE_KEYS.sidebarCollapsed) === '1',
@@ -330,13 +330,44 @@ function showToast(message) {
   showToast._timer = setTimeout(() => toast.classList.add('hidden'), 3000);
 }
 
-// Theme & Accent Engine
+// Theme & Accent Engine (4 Curated Themes: crimson default, emerald, sky, mono)
+function normalizeThemeAccent(raw) {
+  const val = String(raw || '').trim().toLowerCase();
+  if (val === 'crimson' || val === 'pink' || val === 'rose' || val === 'red') return 'crimson';
+  if (val === 'emerald' || val === 'green' || val === 'matcha') return 'emerald';
+  if (val === 'sky' || val === 'cyan' || val === 'blue' || val === 'kyoto') return 'sky';
+  if (val === 'mono' || val === 'obsidian' || val === 'slate' || val === 'neutral') return 'mono';
+  return 'crimson';
+}
+
+function getActiveChartPalette() {
+  const cs = getComputedStyle(document.documentElement);
+  const read = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
+  return {
+    inflow: read('--chart-inflow', '#22C55E'),
+    outflow: read('--chart-outflow', '#D92B2B'),
+    slices: [
+      read('--chart-slice-1', '#D92B2B'),
+      read('--chart-slice-2', '#F97316'),
+      read('--chart-slice-3', '#EAB308'),
+      read('--chart-slice-4', '#10B981'),
+      read('--chart-slice-5', '#FB7185'),
+      read('--chart-slice-6', '#64748B')
+    ]
+  };
+}
+
+function syncThemeCardSelection(accent) {
+  document.querySelectorAll('#profile-theme-grid .theme-card').forEach((btn) => {
+    const isActive = btn.dataset.themeChoice === accent;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-checked', String(isActive));
+  });
+}
+
 function applyThemeAndAccent(themeMode, accentColor) {
   const theme = (themeMode || 'dark').toLowerCase() === 'light' ? 'light' : 'dark';
-  const validAccents = ['emerald', 'cyan', 'pink', 'amber', 'violet'];
-  const accent = validAccents.includes((accentColor || '').toLowerCase())
-    ? accentColor.toLowerCase()
-    : 'emerald';
+  const accent = normalizeThemeAccent(accentColor);
 
   state.theme = theme;
   state.accent = accent;
@@ -351,12 +382,14 @@ function applyThemeAndAccent(themeMode, accentColor) {
     metaTheme.setAttribute('content', theme === 'light' ? '#F5F5F7' : '#0A0A0C');
   }
 
-  const icon = $('theme-toggle-icon');
-  const label = $('theme-toggle-label');
-  if (icon) icon.textContent = theme === 'light' ? '☀' : '☾';
-  if (label) label.textContent = theme === 'light' ? 'Light' : 'Dark';
-
   const isLight = theme === 'light';
+  const modeSwitch = $('sidebar-mode-switch');
+  if (modeSwitch) modeSwitch.dataset.mode = theme;
+  $('mode-btn-light')?.classList.toggle('active', isLight);
+  $('mode-btn-dark')?.classList.toggle('active', !isLight);
+  $('mode-btn-light')?.setAttribute('aria-pressed', String(isLight));
+  $('mode-btn-dark')?.setAttribute('aria-pressed', String(!isLight));
+
   const toggleLabel = isLight ? 'Switch to dark mode' : 'Switch to light mode';
   ['landing-theme-toggle', 'auth-theme-toggle'].forEach((id) => {
     const btn = $(id);
@@ -366,9 +399,15 @@ function applyThemeAndAccent(themeMode, accentColor) {
     btn.setAttribute('aria-pressed', String(isLight));
   });
 
-  document.querySelectorAll('.accent-swatch').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.accentChoice === accent);
-  });
+  syncThemeCardSelection(accent);
+
+  // Immediately re-render Cash Flow & Donut charts so theme/mode changes update live
+  const appShell = $('app-shell');
+  if (appShell && !appShell.classList.contains('hidden')) {
+    const scoped = getScopedTransactions(getEffectiveTransactions());
+    renderBarChart(scoped);
+    renderDonutChart(scoped);
+  }
 }
 
 async function persistThemePreference(themeMode, accentColor) {
@@ -1416,10 +1455,11 @@ function renderBarChart(scopedTxns) {
         if (!tip || !plot || !group || !group.dataset.label) return;
         const inc = Number(group.dataset.income) || 0;
         const exp = Number(group.dataset.expense) || 0;
+        const palette = getActiveChartPalette();
         tip.innerHTML = `
           <strong>${escapeHtml(group.dataset.label)}</strong>
-          <div class="chart-tooltip-row"><span><i style="background:var(--income)"></i>Income</span><b>${escapeHtml(formatCurrency(inc))}</b></div>
-          <div class="chart-tooltip-row"><span><i style="background:var(--expense)"></i>Expenses</span><b>${escapeHtml(formatCurrency(exp))}</b></div>
+          <div class="chart-tooltip-row"><span><i style="background:${escapeHtml(palette.inflow)}"></i>Income</span><b>${escapeHtml(formatCurrency(inc))}</b></div>
+          <div class="chart-tooltip-row"><span><i style="background:${escapeHtml(palette.outflow)}"></i>Expenses</span><b>${escapeHtml(formatCurrency(exp))}</b></div>
         `;
         tip.classList.remove('hidden');
         tip.setAttribute('aria-hidden', 'false');
@@ -1525,6 +1565,8 @@ function renderDonutChart(scopedTxns) {
     displayEntries = [...head, { cat: 'Other', catId: null, val: tailVal, isTail: true }];
   }
 
+  const themeSlices = getActiveChartPalette().slices;
+
   let accPct = 0;
   const segments = displayEntries.map((item, idx) => {
     const isLast = idx === displayEntries.length - 1;
@@ -1532,10 +1574,7 @@ function renderDonutChart(scopedTxns) {
     const start = accPct;
     const end = isLast ? 100 : accPct + pct;
     accPct = end;
-    const rawColor = item.isTail
-      ? '#64748b'
-      : ((item.catId && colorById.get(item.catId)) || colorByExpenseName.get(item.cat.trim()));
-    const color = sanitizeColor(rawColor, DONUT_COLORS[idx % DONUT_COLORS.length]);
+    const color = sanitizeColor(themeSlices[idx % themeSlices.length], DONUT_COLORS[idx % DONUT_COLORS.length]);
     return { cat: item.cat, val: item.val, pct, color, stop: `${color} ${start.toFixed(2)}% ${end.toFixed(2)}%` };
   });
 
@@ -4222,6 +4261,7 @@ function openProfileModal() {
   $('profile-form-error').classList.add('hidden');
   renderPresetAvatarGrid();
   updateProfileAvatarPreview();
+  syncThemeCardSelection(state.accent);
   openModalElement('profile-modal', 'profile-name');
 }
 
@@ -4269,14 +4309,14 @@ async function handleProfileSubmit(event) {
       id: userId,
       display_name: fullName,
       currency: state.profile?.currency || 'INR',
-      theme_accent: state.accent || state.profile?.theme_accent || 'emerald'
+      theme_accent: normalizeThemeAccent(state.accent || state.profile?.theme_accent)
     });
     state.profile = updated;
 
-    // Persist avatar_url + full_name to Supabase Auth metadata (and profiles if column exists)
+    // Persist avatar_url + full_name + theme_accent to Supabase Auth metadata (and profiles if column exists)
     if (navigator.onLine && supabase) {
       await supabase.auth.updateUser({
-        data: { full_name: fullName, avatar_url: nextAvatar || null }
+        data: { full_name: fullName, avatar_url: nextAvatar || null, theme_accent: state.accent }
       }).catch(() => {});
 
       try {
@@ -4384,9 +4424,13 @@ function bindEvents() {
     btn.querySelector('.eye-hide')?.classList.toggle('hidden', !show);
   });
 
-  $('theme-toggle').addEventListener('click', () => {
-    const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
-    persistThemePreference(nextTheme, state.accent);
+  $('sidebar-mode-switch')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.sidebar-mode-btn[data-mode-choice]');
+    if (!btn) return;
+    const nextTheme = btn.dataset.modeChoice === 'light' ? 'light' : 'dark';
+    if (nextTheme !== state.theme) {
+      persistThemePreference(nextTheme, state.accent);
+    }
   });
   $('landing-theme-toggle')?.addEventListener('click', () => {
     const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
@@ -4397,10 +4441,11 @@ function bindEvents() {
     persistThemePreference(nextTheme, state.accent);
   });
 
-  document.querySelectorAll('.accent-swatch').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      persistThemePreference(state.theme, btn.dataset.accentChoice);
-    });
+  $('profile-theme-grid')?.addEventListener('click', (e) => {
+    const card = e.target.closest('.theme-card[data-theme-choice]');
+    if (!card) return;
+    const nextAccent = normalizeThemeAccent(card.dataset.themeChoice);
+    persistThemePreference(state.theme, nextAccent);
   });
 
   $('edit-profile-btn').addEventListener('click', () => {

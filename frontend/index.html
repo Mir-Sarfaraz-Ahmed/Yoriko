@@ -978,60 +978,121 @@
 
   <!-- Manage Categories Bottom Sheet / Modal -->
   <div class="modal-backdrop hidden" id="category-modal" role="presentation">
-    <section class="modal wallet-modal" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
+    <section class="modal wallet-modal category-modal" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-heading">
         <div><p class="eyebrow">CUSTOM CATEGORIES</p><h2 id="categoryModalTitle">Manage categories</h2></div>
         <button class="icon-button close-button" id="close-category-modal" aria-label="Close">×</button>
       </div>
 
-      <div class="wallet-list" id="category-list"></div>
+      <div class="category-list-frame" id="category-list-frame">
+        <div class="category-list" id="category-list" role="list" aria-label="Categories"></div>
+      </div>
 
-      <form id="category-form" class="wallet-form">
-        <div class="wallet-form-head">
+      <div class="category-modal-divider" aria-hidden="true"></div>
+
+      <form id="category-form" class="category-form">
+        <div class="category-form-head">
           <strong>Add custom category</strong>
-          <span class="category-preview-pill" id="category-preview-pill" style="--cat-color:#30d158">
-            <span class="preview-dot"></span>
-            <span id="category-preview-text">☕ Preview</span>
+          <span class="category-preview-pill" id="category-preview-pill" style="--cat-color:#D92B2B">
+            <span class="preview-dot" aria-hidden="true"></span>
+            <span class="preview-emoji" id="category-preview-emoji" aria-hidden="true">☕</span>
+            <span class="preview-text" id="category-preview-text">Preview</span>
           </span>
         </div>
-        <div class="form-row">
+        <div class="form-row category-form-row">
           <div>
             <label class="form-label" for="category-name">Category Name</label>
-            <input class="form-input" id="category-name" type="text" placeholder="e.g. Subscriptions, Coffee" maxlength="40" required>
+            <input class="form-input category-input" id="category-name" type="text" placeholder="e.g. Subscriptions, Coffee" maxlength="40" required>
           </div>
           <div>
             <label class="form-label" for="category-type">Type</label>
-            <select class="form-input" id="category-type">
-              <option value="EXPENSE">Expense</option>
-              <option value="INCOME">Income</option>
-            </select>
+            <div class="category-select-wrap">
+              <select class="form-input category-input category-select" id="category-type">
+                <option value="EXPENSE">Expense</option>
+                <option value="INCOME">Income</option>
+              </select>
+              <svg class="category-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </div>
           </div>
         </div>
-        <div class="form-row">
+        <div class="form-row category-form-row">
           <div class="emoji-picker-wrap" id="emoji-picker-wrap">
             <label class="form-label" for="category-emoji-trigger">Emoji / Icon</label>
             <input type="hidden" id="category-emoji" value="☕">
-            <button type="button" class="emoji-trigger-btn" id="category-emoji-trigger" aria-expanded="false" aria-controls="category-emoji-popover">
+            <button type="button" class="emoji-trigger-btn category-input" id="category-emoji-trigger" aria-expanded="false" aria-controls="category-emoji-popover">
               <span class="emoji-current" id="category-emoji-current">☕</span>
               <span class="emoji-trigger-text">Choose icon</span>
-              <span class="emoji-chevron">▾</span>
+              <svg class="category-select-chevron-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
             </button>
             <div class="emoji-popover hidden" id="category-emoji-popover" role="dialog" aria-label="Choose category icon">
               <input type="text" class="form-input emoji-custom-input" id="category-emoji-custom" placeholder="Filter or paste custom emoji..." maxlength="8" aria-label="Filter or paste custom emoji">
               <div class="emoji-grid-groups" id="emoji-grid-groups"></div>
             </div>
           </div>
-          <div>
+          <div class="category-color-picker-wrap" id="category-color-picker-wrap">
             <label class="form-label" for="category-color">Color</label>
-            <div class="category-color-row" id="category-color-row">
-              <button type="button" class="wallet-color-swatch category-color-swatch active" data-cat-color="#30d158" style="--swatch:#30d158" aria-label="Emerald"></button>
-              <button type="button" class="wallet-color-swatch category-color-swatch" data-cat-color="#38bdf8" style="--swatch:#38bdf8" aria-label="Sky"></button>
-              <button type="button" class="wallet-color-swatch category-color-swatch" data-cat-color="#f472b6" style="--swatch:#f472b6" aria-label="Pink"></button>
-              <button type="button" class="wallet-color-swatch category-color-swatch" data-cat-color="#fbbf24" style="--swatch:#fbbf24" aria-label="Amber"></button>
-              <button type="button" class="wallet-color-swatch category-color-swatch" data-cat-color="#a78bfa" style="--swatch:#a78bfa" aria-label="Violet"></button>
-              <input type="hidden" id="category-color" value="#30d158">
-              <button type="button" class="custom-color-trigger" id="category-custom-color-btn" aria-expanded="false" aria-controls="shared-color-popover" aria-label="Choose custom category color" title="Custom color"><span>+</span></button>
+            <input type="hidden" id="category-color" value="#D92B2B">
+            <div class="cat-swatch-grid" id="category-color-row" role="radiogroup" aria-label="Category color">
+              <button type="button" class="category-color-swatch active" data-cat-color="#D92B2B" style="--swatch:#D92B2B" role="radio" aria-checked="true" aria-label="Crimson" title="Crimson">
+                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              <button type="button" class="category-color-swatch" data-cat-color="#10B981" style="--swatch:#10B981" role="radio" aria-checked="false" aria-label="Emerald" title="Emerald">
+                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              <button type="button" class="category-color-swatch" data-cat-color="#3B82F6" style="--swatch:#3B82F6" role="radio" aria-checked="false" aria-label="Sky" title="Sky">
+                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              <button type="button" class="category-color-swatch" data-cat-color="#F59E0B" style="--swatch:#F59E0B" role="radio" aria-checked="false" aria-label="Amber" title="Amber">
+                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              <button type="button" class="category-color-swatch" data-cat-color="#8B5CF6" style="--swatch:#8B5CF6" role="radio" aria-checked="false" aria-label="Violet" title="Violet">
+                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              <button type="button" class="category-color-swatch" data-cat-color="#EC4899" style="--swatch:#EC4899" role="radio" aria-checked="false" aria-label="Rose" title="Rose">
+                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              <button type="button" class="category-color-swatch" data-cat-color="#14B8A6" style="--swatch:#14B8A6" role="radio" aria-checked="false" aria-label="Teal" title="Teal">
+                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              <button type="button" class="category-color-swatch" data-cat-color="#64748B" style="--swatch:#64748B" role="radio" aria-checked="false" aria-label="Slate" title="Slate">
+                <svg class="swatch-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              <button type="button" class="cat-custom-color-trigger" id="category-custom-color-btn" aria-expanded="false" aria-controls="category-color-popover" aria-label="Custom color" title="Custom color">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
+                  <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
+                  <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
+                  <line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/>
+                </svg>
+              </button>
+            </div>
+            <div class="cat-color-popover hidden" id="category-color-popover" role="dialog" aria-label="Custom category color">
+              <div class="cat-color-popover-head">
+                <span class="cat-color-popover-title">Custom color</span>
+                <button type="button" class="cat-color-close-btn" id="cat-color-close" aria-label="Close color picker">×</button>
+              </div>
+              <div class="cat-slider-group">
+                <label class="cat-slider-label" for="cat-hue-slider"><span>Hue</span><b id="cat-hue-val">0°</b></label>
+                <input type="range" class="cat-hsl-slider cat-hue-slider" id="cat-hue-slider" min="0" max="360" step="1" value="0">
+              </div>
+              <div class="cat-slider-group">
+                <label class="cat-slider-label" for="cat-sat-slider"><span>Saturation</span><b id="cat-sat-val">68%</b></label>
+                <input type="range" class="cat-hsl-slider" id="cat-sat-slider" min="20" max="100" step="1" value="68">
+              </div>
+              <div class="cat-slider-group">
+                <label class="cat-slider-label" for="cat-light-slider"><span>Lightness</span><b id="cat-light-val">51%</b></label>
+                <input type="range" class="cat-hsl-slider" id="cat-light-slider" min="25" max="75" step="1" value="51">
+              </div>
+              <div class="cat-hex-row">
+                <span class="cat-hex-chip" id="cat-color-chip" aria-hidden="true"></span>
+                <input type="text" class="form-input cat-hex-input" id="cat-color-hex" value="#D92B2B" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex color code" placeholder="#D92B2B">
+                <button type="button" class="secondary-button compact-btn cat-apply-btn" id="cat-color-apply">Apply</button>
+              </div>
             </div>
           </div>
         </div>

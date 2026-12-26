@@ -1483,7 +1483,17 @@ function renderDonutChart(scopedTxns) {
     totalSpent += amt;
   }
 
-  const sortedEntries = Array.from(byCategory.values()).sort((a, b) => b.val - a.val);
+  const rankMap = new Map();
+  sortCategories(state.categories).forEach((c, idx) => {
+    rankMap.set(String(c.id), idx);
+  });
+
+  const sortedEntries = Array.from(byCategory.values()).sort((a, b) => {
+    if (b.val !== a.val) return b.val - a.val;
+    const ra = a.catId && rankMap.has(a.catId) ? rankMap.get(a.catId) : Number.MAX_SAFE_INTEGER;
+    const rb = b.catId && rankMap.has(b.catId) ? rankMap.get(b.catId) : Number.MAX_SAFE_INTEGER;
+    return ra - rb;
+  });
   const donut = $('donutChart');
   const legend = $('categoryLegend');
   $('donutTotal').textContent = formatCompactCurrency(totalSpent);
@@ -1796,9 +1806,170 @@ function handleKeypadInput(key) {
 }
 
 // Transaction Modal
+const CATEGORY_ORDER_KEY = 'yoriko_category_order';
+
+const CURATED_CATEGORY_COLORS = [
+  '#D92B2B',
+  '#10B981',
+  '#3B82F6',
+  '#F59E0B',
+  '#8B5CF6',
+  '#EC4899',
+  '#14B8A6',
+  '#64748B'
+];
+
+function isOtherCategory(cat) {
+  return String(cat?.name || '').trim().toLowerCase() === 'other';
+}
+
+function readCategoryOrderMap() {
+  const parsed = readObjectJson(CATEGORY_ORDER_KEY);
+  return parsed || {};
+}
+
+function writeCategoryOrderMap(orderMap) {
+  writeJson(CATEGORY_ORDER_KEY, orderMap);
+}
+
+function getCategorySortOrder(cat, orderMap) {
+  const idStr = String(cat?.id || '');
+  if (typeof cat?.sort_order === 'number' && Number.isFinite(cat.sort_order)) {
+    return cat.sort_order;
+  }
+  const saved = orderMap[idStr];
+  if (typeof saved === 'number' && Number.isFinite(saved)) {
+    return saved;
+  }
+  return null;
+}
+
+/**
+ * Shared category sorter used everywhere categories render:
+ * - Any category named "Other" (case-insensitive trimmed) ALWAYS sorts last.
+ * - Remaining categories sort by saved numeric sort_order, falling back to alphabetical.
+ */
+function sortCategories(list) {
+  if (!Array.isArray(list)) return [];
+  const orderMap = readCategoryOrderMap();
+  return [...list].sort((a, b) => {
+    const aOther = isOtherCategory(a) ? 1 : 0;
+    const bOther = isOtherCategory(b) ? 1 : 0;
+    if (aOther !== bOther) return aOther - bOther;
+
+    const aOrder = getCategorySortOrder(a, orderMap);
+    const bOrder = getCategorySortOrder(b, orderMap);
+    if (aOrder !== null && bOrder !== null && aOrder !== bOrder) {
+      return aOrder - bOrder;
+    }
+    if (aOrder !== null && bOrder === null) return -1;
+    if (aOrder === null && bOrder !== null) return 1;
+
+    const cmp = String(a?.name || '').localeCompare(String(b?.name || ''), undefined, { sensitivity: 'base' });
+    if (cmp !== 0) return cmp;
+    const aType = String(a?.type || 'expense').toLowerCase() === 'income' ? 1 : 0;
+    const bType = String(b?.type || 'expense').toLowerCase() === 'income' ? 1 : 0;
+    return aType - bType;
+  });
+}
+
+let catOrderSyncWarned = false;
+
+async function persistCategoryOrder(orderedList) {
+  const sorted = sortCategories(
+    orderedList.map((cat, idx) => ({
+      ...cat,
+      sort_order: isOtherCategory(cat) ? 999999 : idx
+    }))
+  );
+
+  // Normalize sequential indices for non-"Other" items
+  const orderMap = readCategoryOrderMap();
+  let seq = 0;
+  const updates = [];
+  for (const cat of sorted) {
+    const nextOrder = isOtherCategory(cat) ? 999999 : seq++;
+    orderMap[String(cat.id)] = nextOrder;
+    updates.push({ id: cat.id, sort_order: nextOrder });
+  }
+  writeCategoryOrderMap(orderMap);
+
+  // Apply immediately in memory for instant UI feedback
+  state.categories = state.categories.map((cat) => {
+    const idStr = String(cat.id);
+    if (Object.prototype.hasOwnProperty.call(orderMap, idStr)) {
+      return { ...cat, sort_order: orderMap[idStr] };
+    }
+    return cat;
+  });
+
+  renderCategoryModalList();
+  const currentTxType = $('transactionType')?.value;
+  if (currentTxType === 'EXPENSE' || currentTxType === 'INCOME') {
+    populateCategorySelect(currentTxType, $('transactionCategory')?.value || null);
+  }
+  renderDonutChart(getScopedTransactions(getEffectiveTransactions()));
+
+  // Best-effort remote sync to Supabase public.categories (safely ignores missing sort_order column)
+  if (!isSupabaseConfigured || !navigator.onLine || catOrderSyncWarned) return;
+  const userId = getCurrentUserId();
+  if (!userId) return;
+
+  try {
+    for (const u of updates) {
+      const { error } = await supabase
+        .from('categories')
+        .update({ sort_order: u.sort_order })
+        .eq('id', u.id)
+        .eq('user_id', userId);
+      if (error) {
+        const code = String(error.code || '');
+        const msg = String(error.message || '').toLowerCase();
+        if (code === '42703' || code === 'PGRST204' || msg.includes('sort_order')) {
+          catOrderSyncWarned = true;
+          return;
+        }
+        return;
+      }
+    }
+  } catch {
+    // Offline or schema mismatch — local order remains safely persisted
+  }
+}
+
+function moveCategoryInOrder(categoryId, direction) {
+  const sorted = sortCategories(state.categories);
+  const movable = sorted.filter((c) => !isOtherCategory(c));
+  const pinned = sorted.filter((c) => isOtherCategory(c));
+  const idx = movable.findIndex((c) => String(c.id) === String(categoryId));
+  if (idx < 0) return;
+  const nextIdx = idx + direction;
+  if (nextIdx < 0 || nextIdx >= movable.length) return;
+  const [moved] = movable.splice(idx, 1);
+  movable.splice(nextIdx, 0, moved);
+  triggerHaptic(8);
+  void persistCategoryOrder([...movable, ...pinned]);
+}
+
+function reorderCategoryRelative(draggedId, targetId, placeAfter) {
+  if (!draggedId || !targetId || String(draggedId) === String(targetId)) return;
+  const sorted = sortCategories(state.categories);
+  const movable = sorted.filter((c) => !isOtherCategory(c));
+  const pinned = sorted.filter((c) => isOtherCategory(c));
+  const fromIdx = movable.findIndex((c) => String(c.id) === String(draggedId));
+  if (fromIdx < 0) return;
+  const [moved] = movable.splice(fromIdx, 1);
+  let toIdx = movable.findIndex((c) => String(c.id) === String(targetId));
+  if (toIdx < 0) return;
+  if (placeAfter) toIdx += 1;
+  movable.splice(toIdx, 0, moved);
+  triggerHaptic(10);
+  void persistCategoryOrder([...movable, ...pinned]);
+}
+
 function getCategoriesForType(type) {
   const lower = String(type || 'expense').toLowerCase() === 'income' ? 'income' : 'expense';
-  return state.categories.filter((c) => String(c.type || 'expense').toLowerCase() === lower);
+  return sortCategories(state.categories.filter((c) => String(c.type || 'expense').toLowerCase() === lower));
 }
 
 function getMergedCategories(type) {
@@ -2549,6 +2720,10 @@ function openDeleteWalletModal(id) {
 function openDeleteCategoryModal(id) {
   const cat = state.categories.find((c) => String(c.id) === String(id));
   if (!cat) return;
+  if (isOtherCategory(cat)) {
+    showToast('"Other" is a fallback category and stays pinned at the end.');
+    return;
+  }
   triggerHaptic(8);
   state.pendingDeleteCategoryId = cat.id;
   state.pendingDeleteWalletId = null;
@@ -2668,22 +2843,135 @@ function selectCategoryEmoji(emoji) {
   toggleEmojiPopover(false);
 }
 
+const catColorState = { h: 0, s: 68, l: 51 };
+
+function hexToHsl(hex) {
+  const norm = normalizeHexColor(hex) || '#d92b2b';
+  const r = parseInt(norm.slice(1, 3), 16) / 255;
+  const g = parseInt(norm.slice(3, 5), 16) / 255;
+  const b = parseInt(norm.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  const l = (max + min) / 2;
+  let s = 0;
+  if (d !== 0) {
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+      case g: h = (b - r) / d + 2; break;
+      case b: h = (r - g) / d + 4; break;
+    }
+    h *= 60;
+  }
+  return {
+    h: Math.round(h) % 360,
+    s: Math.round(Math.max(20, Math.min(100, s * 100))),
+    l: Math.round(Math.max(25, Math.min(75, l * 100)))
+  };
+}
+
+function hslToHex(h, s, l) {
+  const sn = Math.max(20, Math.min(100, Number(s) || 0)) / 100;
+  const ln = Math.max(25, Math.min(75, Number(l) || 0)) / 100;
+  const hn = ((Number(h) || 0) % 360 + 360) % 360;
+  const a = sn * Math.min(ln, 1 - ln);
+  const f = (n) => {
+    const k = (n + hn / 30) % 12;
+    const color = ln - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+    return Math.round(255 * color).toString(16).padStart(2, '0');
+  };
+  return `#${f(0)}${f(8)}${f(4)}`.toUpperCase();
+}
+
+function isLightHexColor(hex) {
+  const norm = normalizeHexColor(hex);
+  if (!norm) return false;
+  const r = parseInt(norm.slice(1, 3), 16);
+  const g = parseInt(norm.slice(3, 5), 16);
+  const b = parseInt(norm.slice(5, 7), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 > 168;
+}
+
+function syncCatColorPopover(updateHexInput = true) {
+  const { h, s, l } = catColorState;
+  const hex = hslToHex(h, s, l);
+
+  const hueEl = $('cat-hue-slider');
+  const satEl = $('cat-sat-slider');
+  const lightEl = $('cat-light-slider');
+  const hueVal = $('cat-hue-val');
+  const satVal = $('cat-sat-val');
+  const lightVal = $('cat-light-val');
+  const chip = $('cat-color-chip');
+  const hexInput = $('cat-color-hex');
+
+  if (hueEl) hueEl.value = String(h);
+  if (satEl) {
+    satEl.value = String(s);
+    satEl.style.setProperty(
+      '--slider-track',
+      `linear-gradient(to right, ${hslToHex(h, 20, l)}, ${hslToHex(h, 100, l)})`
+    );
+  }
+  if (lightEl) {
+    lightEl.value = String(l);
+    lightEl.style.setProperty(
+      '--slider-track',
+      `linear-gradient(to right, ${hslToHex(h, s, 25)}, ${hslToHex(h, s, 50)}, ${hslToHex(h, s, 75)})`
+    );
+  }
+  if (hueVal) hueVal.textContent = `${h}°`;
+  if (satVal) satVal.textContent = `${s}%`;
+  if (lightVal) lightVal.textContent = `${l}%`;
+  if (chip) chip.style.background = hex;
+  if (updateHexInput && hexInput) {
+    hexInput.value = hex;
+    hexInput.classList.remove('is-invalid');
+  }
+
+  selectCategoryColor(hex);
+}
+
+function toggleCatColorPopover(forceOpen) {
+  const popover = $('category-color-popover');
+  const trigger = $('category-custom-color-btn');
+  if (!popover || !trigger) return;
+  const shouldOpen = forceOpen !== undefined ? forceOpen : popover.classList.contains('hidden');
+  popover.classList.toggle('hidden', !shouldOpen);
+  trigger.setAttribute('aria-expanded', String(shouldOpen));
+  if (shouldOpen) {
+    toggleEmojiPopover(false);
+    const current = sanitizeColor($('category-color')?.value, '#D92B2B');
+    const parsed = hexToHsl(current);
+    catColorState.h = parsed.h;
+    catColorState.s = parsed.s;
+    catColorState.l = parsed.l;
+    syncCatColorPopover(true);
+  }
+}
+
 function selectCategoryColor(color) {
-  const safe = sanitizeColor(color, '#30d158');
+  const safe = sanitizeColor(color, '#D92B2B').toUpperCase();
   const colorInput = $('category-color');
   const customBtn = $('category-custom-color-btn');
   if (colorInput) colorInput.value = safe;
 
   let matchedPreset = false;
   document.querySelectorAll('.category-color-swatch').forEach((btn) => {
-    const isMatch = (btn.dataset.catColor || '').toLowerCase() === safe.toLowerCase();
+    const swatchHex = (btn.dataset.catColor || '').toUpperCase();
+    const isMatch = swatchHex === safe;
     btn.classList.toggle('active', isMatch);
+    btn.classList.toggle('is-light-swatch', isLightHexColor(swatchHex));
+    btn.setAttribute('aria-checked', String(isMatch));
     if (isMatch) matchedPreset = true;
   });
 
   if (customBtn) {
     customBtn.classList.toggle('active', !matchedPreset);
     customBtn.style.setProperty('--custom-fill', safe);
+    customBtn.style.setProperty('--custom-contrast', isLightHexColor(safe) ? '#111827' : '#ffffff');
   }
   updateCategoryPreview();
 }
@@ -2824,13 +3112,24 @@ function applyColorToTarget(hex) {
 
 function updateCategoryPreview() {
   const pill = $('category-preview-pill');
+  const emojiEl = $('category-preview-emoji');
   const textEl = $('category-preview-text');
   if (!pill || !textEl) return;
   const emoji = $('category-emoji')?.value || '☕';
   const name = $('category-name')?.value.trim() || 'Preview';
-  const color = sanitizeColor($('category-color')?.value, '#30d158');
+  const color = sanitizeColor($('category-color')?.value, '#D92B2B');
   pill.style.setProperty('--cat-color', color);
-  textEl.textContent = `${emoji} ${name}`;
+  if (emojiEl) emojiEl.textContent = emoji;
+  textEl.textContent = name;
+}
+
+function updateCategoryListFades() {
+  const frame = $('category-list-frame');
+  const list = $('category-list');
+  if (!frame || !list) return;
+  const canScroll = list.scrollHeight > list.clientHeight + 2;
+  frame.classList.toggle('has-scroll-top', canScroll && list.scrollTop > 4);
+  frame.classList.toggle('has-scroll-bottom', canScroll && list.scrollTop + list.clientHeight < list.scrollHeight - 4);
 }
 
 function openCategoryModal(defaultType = 'EXPENSE') {
@@ -2838,17 +3137,18 @@ function openCategoryModal(defaultType = 'EXPENSE') {
   const typeEl = $('category-type');
   if (typeEl) typeEl.value = defaultType === 'INCOME' ? 'INCOME' : 'EXPENSE';
   selectCategoryEmoji('☕');
-  selectCategoryColor('#30d158');
-  closeColorPopover();
+  selectCategoryColor('#D92B2B');
+  toggleCatColorPopover(false);
   toggleEmojiPopover(false);
   $('category-form-error')?.classList.add('hidden');
   updateCategoryPreview();
   renderCategoryModalList();
   openModalElement('category-modal', 'category-name');
+  requestAnimationFrame(updateCategoryListFades);
 }
 
 function closeCategoryModal() {
-  closeColorPopover();
+  toggleCatColorPopover(false);
   toggleEmojiPopover(false);
   closeModalElement('category-modal');
 }
@@ -2857,22 +3157,69 @@ function renderCategoryModalList() {
   const container = $('category-list');
   if (!container) return;
 
-  if (state.categories.length === 0) {
-    container.innerHTML = '<p class="muted">No categories yet. Add one below.</p>';
+  const sorted = sortCategories(state.categories);
+  if (sorted.length === 0) {
+    container.innerHTML = '<p class="muted" style="font-size:12.5px;padding:8px 2px;">No categories yet. Add one below.</p>';
+    requestAnimationFrame(updateCategoryListFades);
     return;
   }
 
-  container.innerHTML = state.categories.map((cat) => `
-    <div class="wallet-list-item" style="--wallet-accent:${sanitizeColor(cat.color, '#30d158')}">
-      <div class="wallet-list-info">
-        <strong>${escapeHtml(cat.icon || '📦')} ${escapeHtml(cat.name)}</strong>
-        <span>${escapeHtml(String(cat.type || 'expense').toUpperCase())}</span>
+  const movableCount = sorted.filter((c) => !isOtherCategory(c)).length;
+  let movableIdx = 0;
+
+  container.innerHTML = sorted.map((cat) => {
+    const color = sanitizeColor(cat.color, '#64748B');
+    const typeLower = String(cat.type || 'expense').toLowerCase() === 'income' ? 'income' : 'expense';
+    const typeLabel = typeLower === 'income' ? 'Income' : 'Expense';
+    const pinned = isOtherCategory(cat);
+    const isFirst = !pinned && movableIdx === 0;
+    const isLast = !pinned && movableIdx === movableCount - 1;
+    if (!pinned) movableIdx += 1;
+
+    return `
+      <div class="category-row ${pinned ? 'is-pinned-last' : ''}" role="listitem" data-cat-id="${escapeHtml(cat.id)}" ${pinned ? '' : 'draggable="true"'} style="--cat-color:${color}">
+        ${pinned
+          ? `<span class="category-lock-spacer" title="Always pinned last" aria-hidden="true">
+               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+             </span>`
+          : `<button type="button" class="category-drag-handle" data-drag-cat="${escapeHtml(cat.id)}" aria-label="Drag to reorder ${escapeHtml(cat.name)}" title="Drag to reorder">
+               <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                 <circle cx="5.5" cy="3" r="1.25"/><circle cx="10.5" cy="3" r="1.25"/>
+                 <circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/>
+                 <circle cx="5.5" cy="13" r="1.25"/><circle cx="10.5" cy="13" r="1.25"/>
+               </svg>
+             </button>`
+        }
+        <span class="category-icon-badge" aria-hidden="true">${escapeHtml(cat.icon || '📦')}</span>
+        <div class="category-row-info">
+          <strong class="category-row-name">${escapeHtml(cat.name)}</strong>
+          <div class="category-row-meta">
+            <span class="category-type-pill" data-type="${typeLower}">${typeLabel}</span>
+          </div>
+        </div>
+        ${pinned
+          ? `<span class="category-pinned-hint">Always last</span>`
+          : `<div class="category-row-actions">
+               <button type="button" class="category-move-btn" data-move-cat-up="${escapeHtml(cat.id)}" ${isFirst ? 'disabled' : ''} aria-label="Move ${escapeHtml(cat.name)} up" title="Move up">
+                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
+               </button>
+               <button type="button" class="category-move-btn" data-move-cat-down="${escapeHtml(cat.id)}" ${isLast ? 'disabled' : ''} aria-label="Move ${escapeHtml(cat.name)} down" title="Move down">
+                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+               </button>
+               <button type="button" class="category-delete-btn" data-delete-category="${escapeHtml(cat.id)}" aria-label="Delete category ${escapeHtml(cat.name)}" title="Delete category">
+                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                   <path d="M3 6h18"/>
+                   <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>
+                   <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                 </svg>
+               </button>
+             </div>`
+        }
       </div>
-      <div class="wallet-list-actions">
-        <button type="button" class="profile-action-btn danger" data-delete-category="${escapeHtml(cat.id)}">Delete</button>
-      </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
+
+  requestAnimationFrame(updateCategoryListFades);
 }
 
 async function handleCategorySubmit(event) {
@@ -2893,7 +3240,7 @@ async function handleCategorySubmit(event) {
   const typeUpper = $('category-type').value;
   const typeLower = String(typeUpper || 'EXPENSE').toLowerCase() === 'income' ? 'income' : 'expense';
   const icon = ($('category-emoji').value || '☕').trim();
-  const color = sanitizeColor($('category-color').value, '#30d158');
+  const color = sanitizeColor($('category-color').value, '#D92B2B');
 
   if (!name) {
     errEl.textContent = 'Category name is required.';
@@ -2922,8 +3269,15 @@ async function handleCategorySubmit(event) {
       color
     });
 
+    // Place new category cleanly right before "Other" in saved sort order
+    const orderMap = readCategoryOrderMap();
+    const existingMovable = sortCategories(state.categories).filter((c) => !isOtherCategory(c));
+    orderMap[String(saved.id)] = isOtherCategory(saved) ? 999999 : existingMovable.length;
+    writeCategoryOrderMap(orderMap);
+
     await refreshFromDexie();
     $('category-name').value = '';
+    toggleCatColorPopover(false);
     updateCategoryPreview();
     renderCategoryModalList();
 
@@ -4363,21 +4717,81 @@ function bindEvents() {
     if (swatch) {
       triggerHaptic(8);
       selectCategoryColor(swatch.dataset.catColor);
+      toggleCatColorPopover(false);
     }
   });
   $('category-color')?.addEventListener('input', (e) => {
     selectCategoryColor(e.target.value);
   });
+  $('cat-color-close')?.addEventListener('click', () => toggleCatColorPopover(false));
+  $('cat-color-apply')?.addEventListener('click', () => {
+    const hexInput = $('cat-color-hex');
+    const norm = normalizeHexColor(hexInput?.value);
+    if (norm) {
+      const parsed = hexToHsl(norm);
+      catColorState.h = parsed.h;
+      catColorState.s = parsed.s;
+      catColorState.l = parsed.l;
+      syncCatColorPopover(true);
+      selectCategoryColor(norm);
+      triggerHaptic(8);
+      toggleCatColorPopover(false);
+    } else if (hexInput) {
+      hexInput.classList.add('is-invalid');
+      hexInput.focus();
+    }
+  });
+  $('cat-hue-slider')?.addEventListener('input', (e) => {
+    catColorState.h = Number(e.target.value) || 0;
+    syncCatColorPopover(true);
+  });
+  $('cat-sat-slider')?.addEventListener('input', (e) => {
+    catColorState.s = Number(e.target.value) || 68;
+    syncCatColorPopover(true);
+  });
+  $('cat-light-slider')?.addEventListener('input', (e) => {
+    catColorState.l = Number(e.target.value) || 51;
+    syncCatColorPopover(true);
+  });
+  $('cat-color-hex')?.addEventListener('input', (e) => {
+    const raw = e.target.value.trim();
+    const norm = normalizeHexColor(raw);
+    if (norm && /^#?[0-9a-fA-F]{6}$/.test(raw)) {
+      e.target.classList.remove('is-invalid');
+      const parsed = hexToHsl(norm);
+      catColorState.h = parsed.h;
+      catColorState.s = parsed.s;
+      catColorState.l = parsed.l;
+      syncCatColorPopover(false);
+      selectCategoryColor(norm);
+    } else {
+      e.target.classList.toggle('is-invalid', raw.length >= 6);
+    }
+  });
+  $('cat-color-hex')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      $('cat-color-apply')?.click();
+    }
+  });
+
   document.addEventListener('click', (e) => {
     const colorPopover = $('shared-color-popover');
     if (
       colorPopover &&
       !colorPopover.classList.contains('hidden') &&
       !e.target.closest('#shared-color-popover') &&
-      !e.target.closest('#wallet-custom-color-btn') &&
-      !e.target.closest('#category-custom-color-btn')
+      !e.target.closest('#wallet-custom-color-btn')
     ) {
       closeColorPopover();
+    }
+    const catColorPopover = $('category-color-popover');
+    if (
+      catColorPopover &&
+      !catColorPopover.classList.contains('hidden') &&
+      !e.target.closest('#category-color-picker-wrap')
+    ) {
+      toggleCatColorPopover(false);
     }
     const popover = $('category-emoji-popover');
     if (popover && !popover.classList.contains('hidden') && !e.target.closest('#emoji-picker-wrap')) {
@@ -4392,10 +4806,127 @@ function bindEvents() {
       toggleDebtCalendarPopover(false);
     }
   });
-  $('category-list').addEventListener('click', (e) => {
-    const delBtn = e.target.closest('[data-delete-category]');
-    if (delBtn) handleDeleteCategory(delBtn.dataset.deleteCategory);
-  });
+
+  const catListEl = $('category-list');
+  if (catListEl) {
+    catListEl.addEventListener('scroll', updateCategoryListFades, { passive: true });
+    catListEl.addEventListener('click', (e) => {
+      const upBtn = e.target.closest('[data-move-cat-up]');
+      if (upBtn && !upBtn.disabled) {
+        moveCategoryInOrder(upBtn.dataset.moveCatUp, -1);
+        return;
+      }
+      const downBtn = e.target.closest('[data-move-cat-down]');
+      if (downBtn && !downBtn.disabled) {
+        moveCategoryInOrder(downBtn.dataset.moveCatDown, 1);
+        return;
+      }
+      const delBtn = e.target.closest('[data-delete-category]');
+      if (delBtn) handleDeleteCategory(delBtn.dataset.deleteCategory);
+    });
+
+    // Pointer Events drag-and-drop (mouse + touch) on grip handle
+    let ptrDrag = null;
+    const clearDropIndicators = () => {
+      catListEl.querySelectorAll('.category-row').forEach((r) => {
+        r.classList.remove('is-dragging', 'drop-before', 'drop-after');
+      });
+    };
+
+    catListEl.addEventListener('pointerdown', (e) => {
+      const handle = e.target.closest('.category-drag-handle[data-drag-cat]');
+      if (!handle || e.button > 0) return;
+      const row = handle.closest('.category-row');
+      if (!row || row.classList.contains('is-pinned-last')) return;
+      e.preventDefault();
+      handle.setPointerCapture?.(e.pointerId);
+      ptrDrag = {
+        pointerId: e.pointerId,
+        draggedId: handle.dataset.dragCat,
+        row,
+        targetId: null,
+        placeAfter: false
+      };
+      row.classList.add('is-dragging');
+    });
+
+    catListEl.addEventListener('pointermove', (e) => {
+      if (!ptrDrag || e.pointerId !== ptrDrag.pointerId) return;
+      e.preventDefault();
+      const rows = Array.from(catListEl.querySelectorAll('.category-row:not(.is-pinned-last)'));
+      rows.forEach((r) => r.classList.remove('drop-before', 'drop-after'));
+
+      let found = null;
+      for (const r of rows) {
+        const rect = r.getBoundingClientRect();
+        if (e.clientY >= rect.top - 4 && e.clientY <= rect.bottom + 4) {
+          found = { el: r, placeAfter: e.clientY > rect.top + rect.height / 2 };
+          break;
+        }
+      }
+      if (!found && rows.length) {
+        const firstRect = rows[0].getBoundingClientRect();
+        const lastRect = rows[rows.length - 1].getBoundingClientRect();
+        if (e.clientY < firstRect.top) found = { el: rows[0], placeAfter: false };
+        else if (e.clientY > lastRect.bottom) found = { el: rows[rows.length - 1], placeAfter: true };
+      }
+      if (found && found.el.dataset.catId !== ptrDrag.draggedId) {
+        ptrDrag.targetId = found.el.dataset.catId;
+        ptrDrag.placeAfter = found.placeAfter;
+        found.el.classList.add(found.placeAfter ? 'drop-after' : 'drop-before');
+      } else {
+        ptrDrag.targetId = null;
+      }
+    });
+
+    const finishPtrDrag = (e) => {
+      if (!ptrDrag || (e && e.pointerId !== undefined && e.pointerId !== ptrDrag.pointerId)) return;
+      const { draggedId, targetId, placeAfter } = ptrDrag;
+      ptrDrag = null;
+      clearDropIndicators();
+      if (draggedId && targetId && draggedId !== targetId) {
+        reorderCategoryRelative(draggedId, targetId, placeAfter);
+      }
+    };
+    catListEl.addEventListener('pointerup', finishPtrDrag);
+    catListEl.addEventListener('pointercancel', finishPtrDrag);
+
+    // HTML5 drag-and-drop fallback
+    let htmlDraggedId = null;
+    catListEl.addEventListener('dragstart', (e) => {
+      const row = e.target.closest('.category-row:not(.is-pinned-last)');
+      if (!row || ptrDrag) { e.preventDefault(); return; }
+      htmlDraggedId = row.dataset.catId;
+      row.classList.add('is-dragging');
+      e.dataTransfer?.setData('text/plain', htmlDraggedId);
+    });
+    catListEl.addEventListener('dragover', (e) => {
+      if (!htmlDraggedId) return;
+      const row = e.target.closest('.category-row:not(.is-pinned-last)');
+      if (!row || row.dataset.catId === htmlDraggedId) return;
+      e.preventDefault();
+      catListEl.querySelectorAll('.category-row').forEach((r) => r.classList.remove('drop-before', 'drop-after'));
+      const rect = row.getBoundingClientRect();
+      row.classList.add(e.clientY > rect.top + rect.height / 2 ? 'drop-after' : 'drop-before');
+    });
+    catListEl.addEventListener('drop', (e) => {
+      if (!htmlDraggedId) return;
+      e.preventDefault();
+      const row = e.target.closest('.category-row:not(.is-pinned-last)');
+      const draggedId = htmlDraggedId;
+      htmlDraggedId = null;
+      const rect = row?.getBoundingClientRect();
+      const placeAfter = Boolean(rect && e.clientY > rect.top + rect.height / 2);
+      clearDropIndicators();
+      if (row && row.dataset.catId !== draggedId) {
+        reorderCategoryRelative(draggedId, row.dataset.catId, placeAfter);
+      }
+    });
+    catListEl.addEventListener('dragend', () => {
+      htmlDraggedId = null;
+      clearDropIndicators();
+    });
+  }
 
   $('nav-overview-link')?.addEventListener('click', (e) => {
     e.preventDefault();
@@ -4663,7 +5194,7 @@ function bindEvents() {
   $('category-custom-color-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
     triggerHaptic(8);
-    openColorPopover('category', e.currentTarget);
+    toggleCatColorPopover();
   });
 
   $('wallet-initial-balance-btn')?.addEventListener('click', () => {
@@ -4871,6 +5402,13 @@ function bindEvents() {
   document.addEventListener('keydown', (e) => {
     const openBackdrop = getOpenModalBackdrop();
     if (e.key === 'Escape') {
+      const catColorPopover = $('category-color-popover');
+      if (catColorPopover && !catColorPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        toggleCatColorPopover(false);
+        $('category-custom-color-btn')?.focus();
+        return;
+      }
       const colorPopover = $('shared-color-popover');
       if (colorPopover && !colorPopover.classList.contains('hidden')) {
         e.preventDefault();

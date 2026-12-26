@@ -730,6 +730,9 @@ html:not(.has-session) #app-shell {
   top: 0;
   left: 0;
   white-space: nowrap;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 12px;
   font-weight: 600;
   padding: 6px 12px;
@@ -3858,5 +3861,185 @@ tbody tr:last-child td {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Backup & Restore Modal */
+.backup-modal {
+  max-width: 540px;
+}
+
+.backup-note {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.backup-counts-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.backup-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 6px;
+  border-radius: 12px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+}
+
+.backup-stat strong {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.backup-stat span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.backup-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 18px 14px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--border);
+  background: var(--panel2);
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+  min-height: 76px;
+}
+
+.backup-dropzone:hover,
+.backup-dropzone.has-file {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.backup-dropzone strong {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.backup-dropzone span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.backup-preview {
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.backup-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.backup-format-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.backup-warn {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: #fbbf24;
+}
+
+.backup-mode-group {
+  display: grid;
+  gap: 8px;
+}
+
+.backup-mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.backup-mode-option input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+.backup-mode-option div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.backup-mode-option strong {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.backup-mode-option span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.backup-neon-help {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.backup-neon-help summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.backup-sql-box {
+  max-height: 150px;
+  overflow: auto;
+  padding: 10px;
+  margin: 0 0 8px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre;
+}
+
+@media (max-width: 480px) {
+  .backup-counts-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

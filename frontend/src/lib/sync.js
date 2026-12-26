@@ -168,12 +168,13 @@ function normalizePayload(tableName, record) {
       };
     }
     case 'debts': {
-      const dir = String(record.direction || 'owed_to_me').toLowerCase();
+      const dir = String(record.direction || 'lent').toLowerCase();
+      const normalizedDir = dir === 'borrowed' || dir === 'i_owe' ? 'borrowed' : 'lent';
       return {
         id: baseId,
         user_id: record.user_id,
         person_name: String(record.person_name || 'Friend').trim(),
-        direction: dir === 'i_owe' ? 'i_owe' : 'owed_to_me',
+        direction: normalizedDir,
         amount: Number(record.amount || 0),
         note: record.note != null ? String(record.note).trim() || null : null,
         due_date: toDateOnly(record.due_date),

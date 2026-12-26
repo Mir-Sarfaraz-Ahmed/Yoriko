@@ -13,6 +13,13 @@ import {
   ensureDefaultCategories,
   resetLocalCache
 } from './src/lib/sync.js';
+import {
+  buildYorikoBackup,
+  downloadBackupFile,
+  parseAndNormalizeBackup,
+  applyBackupImport,
+  NEON_EXPORT_SQL
+} from './src/lib/backup.js';
 
 const STORAGE_KEYS = {
   theme: 'yoriko_theme',
@@ -105,6 +112,9 @@ const state = {
   historyWalletIds: [],
   visibleTxLimit: 15,
   pendingExportFormat: null,
+  pendingBackupImport: null,
+  isImportingBackup: false,
+  isExportingBackup: false,
   authMode: 'login',
   isSyncing: false,
   pendingResync: false,
@@ -208,7 +218,7 @@ function animateValue(el, start, end, duration = 320, formatter = formatCurrency
 }
 
 function getOpenModalBackdrop() {
-  const ids = ['settle-debt-modal', 'debt-modal', 'delete-tx-modal', 'export-confirm-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'];
+  const ids = ['backup-modal', 'settle-debt-modal', 'debt-modal', 'delete-tx-modal', 'export-confirm-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'];
   for (const id of ids) {
     const el = $(id);
     if (el && !el.classList.contains('hidden')) return el;
@@ -565,15 +575,26 @@ function positionSyncStatusPopover() {
   const popover = $('sync-status-popover');
   const btn = $('sync-status-btn');
   if (!popover || !btn || popover.classList.contains('hidden')) return;
+
   const rect = btn.getBoundingClientRect();
   const popWidth = popover.offsetWidth || 180;
-  const left = Math.min(
-    Math.max(12, rect.right - popWidth),
-    Math.max(12, window.innerWidth - popWidth - 12)
+  const maxWidth = Math.max(120, window.innerWidth - 24);
+  const clampedWidth = Math.min(popWidth, maxWidth);
+
+  // Desired viewport coordinates, clamped inside the visible viewport
+  const viewportLeft = Math.min(
+    Math.max(12, rect.right - clampedWidth),
+    Math.max(12, window.innerWidth - clampedWidth - 12)
   );
-  const top = rect.bottom + 8;
-  popover.style.left = `${left}px`;
-  popover.style.top = `${top}px`;
+  const viewportTop = rect.bottom + 8;
+
+  // Account for .topbar's backdrop-filter creating a fixed containing block
+  // (which shifts origin right when the desktop sidebar is open)
+  const containingBlock = popover.closest('.topbar');
+  const cbRect = containingBlock ? containingBlock.getBoundingClientRect() : { left: 0, top: 0 };
+
+  popover.style.left = `${Math.round(viewportLeft - cbRect.left)}px`;
+  popover.style.top = `${Math.round(viewportTop - cbRect.top)}px`;
 }
 
 function toggleSyncStatusPopover(forceOpen) {
@@ -1678,7 +1699,7 @@ function openDeleteDebtModal(id) {
   state.pendingDeleteDebtId = debt.id;
   state.pendingDeleteTx = null;
 
-  const isLent = debt.direction === 'owed_to_me';
+  const isLent = String(debt.direction || 'lent').toLowerCase() !== 'borrowed' && String(debt.direction || '').toLowerCase() !== 'i_owe';
   const label = isLent ? 'Lent to' : 'Borrowed from';
   $('delete-tx-summary').innerHTML = `
     <div class="delete-tx-summary-left">
@@ -2738,7 +2759,10 @@ function renderDebtsSummaryAndView() {
   let totalReceive = 0;
   let totalPay = 0;
 
-  const isDebtLent = (d) => d.direction === 'owed_to_me';
+  const isDebtLent = (d) => {
+    const dir = String(d.direction || 'lent').toLowerCase();
+    return dir !== 'borrowed' && dir !== 'i_owe';
+  };
   const isDebtSettled = (d) => Boolean(d.is_settled);
 
   const friendNames = new Set();
@@ -3113,7 +3137,7 @@ async function handleDebtSubmit(event) {
 
   const personName = $('debt-person').value.trim();
   const type = $('debt-type').value;
-  const direction = type === 'BORROWED' ? 'i_owe' : 'owed_to_me';
+  const direction = type === 'BORROWED' ? 'borrowed' : 'lent';
   const amount = Number($('debt-amount').value || state.debtKeypadValue);
   const walletId = $('debt-account').value || null;
   const note = $('debt-note').value.trim() || null;
@@ -3154,9 +3178,9 @@ async function handleDebtSubmit(event) {
         wallet_id: walletId,
         to_wallet_id: null,
         category_id: null,
-        type: direction === 'owed_to_me' ? 'expense' : 'income',
+        type: direction === 'lent' ? 'expense' : 'income',
         amount,
-        description: note || (direction === 'owed_to_me' ? `Lent to ${personName}` : `Borrowed from ${personName}`),
+        description: note || (direction === 'lent' ? `Lent to ${personName}` : `Borrowed from ${personName}`),
         occurred_at: new Date().toISOString()
       });
     }
@@ -3180,7 +3204,7 @@ function openSettleDebtModal(id) {
   triggerHaptic(8);
   state.pendingSettleDebtId = debt.id;
 
-  const isLent = debt.direction === 'owed_to_me';
+  const isLent = String(debt.direction || 'lent').toLowerCase() !== 'borrowed' && String(debt.direction || '').toLowerCase() !== 'i_owe';
   const actionText = isLent
     ? `Receiving repayment from ${debt.person_name} (remaining ${formatCurrency(debt.amount)}).`
     : `Paying back ${debt.person_name} (remaining ${formatCurrency(debt.amount)}).`;
@@ -3244,7 +3268,7 @@ async function handleSettleDebtSubmit(event) {
     }
 
     if (walletId) {
-      const isLent = debt.direction === 'owed_to_me';
+      const isLent = String(debt.direction || 'lent').toLowerCase() !== 'borrowed' && String(debt.direction || '').toLowerCase() !== 'i_owe';
       await saveLocalAndQueue('transactions', {
         id: newId(),
         user_id: userId,
@@ -3446,6 +3470,222 @@ function bindEvents() {
   $('export-csv-btn')?.addEventListener('click', () => {
     if (window.innerWidth <= 767) toggleSidebar(false);
     requestExport('csv');
+  });
+
+  // Backup & Restore Modal
+  const setBackupTab = (tab) => {
+    const isExport = tab === 'export';
+    $('backup-tab-export')?.classList.toggle('active', isExport);
+    $('backup-tab-import')?.classList.toggle('active', !isExport);
+    $('backup-tab-export')?.setAttribute('aria-selected', String(isExport));
+    $('backup-tab-import')?.setAttribute('aria-selected', String(!isExport));
+    $('backup-panel-export')?.classList.toggle('hidden', !isExport);
+    $('backup-panel-import')?.classList.toggle('hidden', isExport);
+    triggerViewFade(isExport ? $('backup-panel-export') : $('backup-panel-import'));
+  };
+
+  const resetBackupImportUI = () => {
+    state.pendingBackupImport = null;
+    const input = $('backup-file-input');
+    if (input) input.value = '';
+    $('backup-dropzone')?.classList.remove('has-file');
+    if ($('backup-file-label')) $('backup-file-label').textContent = 'Choose a .json backup file';
+    if ($('backup-file-hint')) $('backup-file-hint').textContent = 'Supports Yoriko Backup v1 & Legacy Moneta exports';
+    $('backup-preview')?.classList.add('hidden');
+    $('backup-import-error')?.classList.add('hidden');
+    $('backup-skipped-warn')?.classList.add('hidden');
+    const importBtn = $('backup-import-btn');
+    if (importBtn) {
+      importBtn.disabled = true;
+      importBtn.innerHTML = 'Import Data <span>→</span>';
+    }
+    const mergeRadio = document.querySelector('input[name="backup-import-mode"][value="merge"]');
+    if (mergeRadio) mergeRadio.checked = true;
+  };
+
+  const openBackupModal = (tab = 'export') => {
+    $('exp-count-wallets').textContent = String(state.accounts.length);
+    $('exp-count-categories').textContent = String(state.categories.length);
+    $('exp-count-transactions').textContent = String(state.transactions.length);
+    $('exp-count-debts').textContent = String(state.debts.length);
+    $('backup-export-error')?.classList.add('hidden');
+    if ($('backup-neon-sql')) $('backup-neon-sql').textContent = NEON_EXPORT_SQL;
+    resetBackupImportUI();
+    setBackupTab(tab);
+    openModalElement('backup-modal', tab === 'export' ? 'backup-download-btn' : 'backup-file-input');
+  };
+
+  const closeBackupModal = () => {
+    resetBackupImportUI();
+    closeModalElement('backup-modal');
+  };
+
+  const handleBackupFileSelected = async (file) => {
+    if (!file) return;
+    const errEl = $('backup-import-error');
+    const warnEl = $('backup-skipped-warn');
+    errEl?.classList.add('hidden');
+    warnEl?.classList.add('hidden');
+
+    const userId = getCurrentUserId();
+    if (!userId) {
+      if (errEl) {
+        errEl.textContent = 'Please sign in before importing a backup.';
+        errEl.classList.remove('hidden');
+      }
+      return;
+    }
+
+    try {
+      const text = await file.text();
+      const normalized = await parseAndNormalizeBackup(text, userId, {
+        wallets: state.accounts,
+        categories: state.categories
+      });
+      state.pendingBackupImport = normalized;
+
+      $('backup-dropzone')?.classList.add('has-file');
+      if ($('backup-file-label')) $('backup-file-label').textContent = file.name;
+      if ($('backup-file-hint')) {
+        $('backup-file-hint').textContent = `${(file.size / 1024).toFixed(1)} KB · Ready to import`;
+      }
+      if ($('backup-format-badge')) $('backup-format-badge').textContent = normalized.formatLabel;
+      if ($('backup-preview-meta')) {
+        $('backup-preview-meta').textContent = normalized.exportedAt
+          ? `Exported ${new Date(normalized.exportedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
+          : 'Auto-converted';
+      }
+      $('imp-count-wallets').textContent = String(normalized.wallets.length);
+      $('imp-count-categories').textContent = String(normalized.categories.length);
+      $('imp-count-transactions').textContent = String(normalized.transactions.length);
+      $('imp-count-debts').textContent = String(normalized.debts.length);
+
+      if (normalized.skippedTransactions > 0 && warnEl) {
+        warnEl.textContent = `Note: ${normalized.skippedTransactions} transaction${normalized.skippedTransactions === 1 ? '' : 's'} with missing wallet or invalid amount will be skipped.`;
+        warnEl.classList.remove('hidden');
+      }
+
+      $('backup-preview')?.classList.remove('hidden');
+      const importBtn = $('backup-import-btn');
+      if (importBtn) importBtn.disabled = false;
+    } catch (err) {
+      state.pendingBackupImport = null;
+      $('backup-preview')?.classList.add('hidden');
+      const importBtn = $('backup-import-btn');
+      if (importBtn) importBtn.disabled = true;
+      if (errEl) {
+        errEl.textContent = err?.message || 'Could not read backup file.';
+        errEl.classList.remove('hidden');
+      }
+    }
+  };
+
+  $('backup-restore-btn')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    if (window.innerWidth <= 767) toggleSidebar(false);
+    openBackupModal('export');
+  });
+  $('close-backup-modal')?.addEventListener('click', closeBackupModal);
+  $('cancel-backup-export')?.addEventListener('click', closeBackupModal);
+  $('cancel-backup-import')?.addEventListener('click', closeBackupModal);
+  $('backup-tab-export')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    setBackupTab('export');
+  });
+  $('backup-tab-import')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    setBackupTab('import');
+  });
+
+  $('backup-download-btn')?.addEventListener('click', async () => {
+    if (state.isExportingBackup) return;
+    triggerHaptic(8);
+    const errEl = $('backup-export-error');
+    errEl?.classList.add('hidden');
+    const btn = $('backup-download-btn');
+    state.isExportingBackup = true;
+    setButtonBusy(btn, true, '<span class="btn-spinner" aria-hidden="true"></span> Exporting...');
+    try {
+      const userId = getCurrentUserId();
+      const backup = await buildYorikoBackup(userId);
+      const fileName = await downloadBackupFile(backup);
+      showToast(`Exported ${fileName}`);
+    } catch (err) {
+      if (!(err?.message && /cancel/i.test(err.message)) && errEl) {
+        errEl.textContent = err?.message || 'Could not export backup.';
+        errEl.classList.remove('hidden');
+      }
+    } finally {
+      state.isExportingBackup = false;
+      setButtonBusy(btn, false, '', 'Download JSON <span>↓</span>');
+    }
+  });
+
+  $('backup-file-input')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) void handleBackupFileSelected(file);
+  });
+
+  const dropzone = $('backup-dropzone');
+  dropzone?.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropzone.classList.add('has-file');
+  });
+  dropzone?.addEventListener('dragleave', () => {
+    if (!state.pendingBackupImport) dropzone.classList.remove('has-file');
+  });
+  dropzone?.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const file = e.dataTransfer?.files?.[0];
+    if (file) void handleBackupFileSelected(file);
+  });
+
+  $('backup-copy-sql-btn')?.addEventListener('click', async () => {
+    triggerHaptic(8);
+    try {
+      await navigator.clipboard.writeText(NEON_EXPORT_SQL);
+      showToast('Neon export SQL copied');
+    } catch {
+      showToast('Select and copy the SQL text above.');
+    }
+  });
+
+  $('backup-import-btn')?.addEventListener('click', async () => {
+    if (state.isImportingBackup || !state.pendingBackupImport) return;
+    triggerHaptic(10);
+    const errEl = $('backup-import-error');
+    errEl?.classList.add('hidden');
+
+    const mode = document.querySelector('input[name="backup-import-mode"]:checked')?.value === 'replace'
+      ? 'replace'
+      : 'merge';
+
+    if (mode === 'replace' && !window.confirm('Replace ALL existing wallets, categories, transactions, and IOUs with this backup?')) {
+      return;
+    }
+
+    const userId = getCurrentUserId();
+    const btn = $('backup-import-btn');
+    state.isImportingBackup = true;
+    setButtonBusy(btn, true, '<span class="btn-spinner" aria-hidden="true"></span> Importing...');
+    try {
+      const summary = await applyBackupImport(state.pendingBackupImport, userId, mode);
+      await refreshFromDexie();
+      renderAll();
+      closeBackupModal();
+      const syncMsg = navigator.onLine
+        ? (summary.syncResult?.ok ? ' & synced' : ' (sync queued)')
+        : ' (saved offline)';
+      showToast(`Imported ${summary.wallets} wallets, ${summary.transactions} txns, ${summary.debts} IOUs${syncMsg}`);
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err?.message || 'Import failed.';
+        errEl.classList.remove('hidden');
+      }
+    } finally {
+      state.isImportingBackup = false;
+      setButtonBusy(btn, false, '', 'Import Data <span>→</span>');
+    }
   });
 
   $('open-new-category-btn').addEventListener('click', () => {
@@ -3937,7 +4177,7 @@ function bindEvents() {
   $('cal-next-month')?.addEventListener('click', () => shiftCalendarMonth(1));
 
   // Backdrop click closes any open modal
-  ['settle-debt-modal', 'debt-modal', 'delete-tx-modal', 'export-confirm-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'].forEach((id) => {
+  ['backup-modal', 'settle-debt-modal', 'debt-modal', 'delete-tx-modal', 'export-confirm-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'].forEach((id) => {
     $(id)?.addEventListener('click', (e) => {
       if (e.target === $(id)) {
         if (id === 'delete-tx-modal') closeDeleteTxModal();

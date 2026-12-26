@@ -102,6 +102,10 @@
           <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
           Export CSV
         </button>
+        <button type="button" class="nav-link nav-btn" id="backup-restore-btn">
+          <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><circle cx="12" cy="12" r="4"/></svg></span>
+          Backup &amp; Restore
+        </button>
       </nav>
 
       <div class="sidebar-bottom">
@@ -868,6 +872,95 @@
           <button type="submit" class="primary-button">Save changes <span>→</span></button>
         </div>
       </form>
+    </section>
+  </div>
+
+  <!-- Backup & Restore Modal -->
+  <div class="modal-backdrop hidden" id="backup-modal" role="presentation">
+    <section class="modal wallet-modal backup-modal" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div><p class="eyebrow">DATA &amp; MIGRATION</p><h2 id="backupModalTitle">Backup &amp; Restore</h2></div>
+        <button class="icon-button close-button" id="close-backup-modal" aria-label="Close">×</button>
+      </div>
+
+      <div class="wallet-tabs" role="tablist" aria-label="Backup and restore tabs">
+        <button type="button" class="wallet-tab active" id="backup-tab-export" data-backup-tab="export" role="tab" aria-selected="true" aria-controls="backup-panel-export">Export Backup</button>
+        <button type="button" class="wallet-tab" id="backup-tab-import" data-backup-tab="import" role="tab" aria-selected="false" aria-controls="backup-panel-import">Import / Migrate</button>
+      </div>
+
+      <div class="wallet-cards-grid">
+        <!-- Tab 1: Export -->
+        <div class="wallet-section-card" id="backup-panel-export" role="tabpanel" aria-labelledby="backup-tab-export">
+          <p class="backup-note">Download a lossless <strong>Yoriko JSON backup</strong> containing all active wallets, categories, transactions, IOUs, and profile settings. Works 100% offline.</p>
+          <div class="backup-counts-grid" id="backup-export-counts">
+            <div class="backup-stat"><strong id="exp-count-wallets">0</strong><span>Wallets</span></div>
+            <div class="backup-stat"><strong id="exp-count-categories">0</strong><span>Categories</span></div>
+            <div class="backup-stat"><strong id="exp-count-transactions">0</strong><span>Transactions</span></div>
+            <div class="backup-stat"><strong id="exp-count-debts">0</strong><span>IOUs</span></div>
+          </div>
+          <p class="form-error hidden" id="backup-export-error" role="alert"></p>
+          <div class="modal-actions">
+            <button type="button" class="secondary-button" id="cancel-backup-export">Close</button>
+            <button type="button" class="primary-button" id="backup-download-btn">Download JSON <span>↓</span></button>
+          </div>
+        </div>
+
+        <!-- Tab 2: Import / Migrate -->
+        <div class="wallet-section-card hidden" id="backup-panel-import" role="tabpanel" aria-labelledby="backup-tab-import">
+          <p class="backup-note">Restore a <strong>Yoriko backup (.json)</strong> or migrate a <strong>Legacy Moneta (Neon) JSON export</strong> directly into your account. Re-importing the same file won't create duplicates.</p>
+
+          <label class="backup-dropzone" id="backup-dropzone" for="backup-file-input">
+            <input type="file" id="backup-file-input" accept=".json,application/json" hidden>
+            <strong id="backup-file-label">Choose a .json backup file</strong>
+            <span id="backup-file-hint">Supports Yoriko Backup v1 &amp; Legacy Moneta exports</span>
+          </label>
+
+          <div class="backup-preview hidden" id="backup-preview">
+            <div class="backup-preview-head">
+              <span class="backup-format-badge" id="backup-format-badge">Yoriko Backup</span>
+              <span class="muted" id="backup-preview-meta"></span>
+            </div>
+            <div class="backup-counts-grid">
+              <div class="backup-stat"><strong id="imp-count-wallets">0</strong><span>Wallets</span></div>
+              <div class="backup-stat"><strong id="imp-count-categories">0</strong><span>Categories</span></div>
+              <div class="backup-stat"><strong id="imp-count-transactions">0</strong><span>Transactions</span></div>
+              <div class="backup-stat"><strong id="imp-count-debts">0</strong><span>IOUs</span></div>
+            </div>
+            <p class="backup-warn hidden" id="backup-skipped-warn"></p>
+
+            <div class="backup-mode-group" role="radiogroup" aria-label="Import mode">
+              <label class="backup-mode-option">
+                <input type="radio" name="backup-import-mode" value="merge" checked>
+                <div>
+                  <strong>Merge (Recommended)</strong>
+                  <span>Keep existing data, add new rows, update matching IDs</span>
+                </div>
+              </label>
+              <label class="backup-mode-option">
+                <input type="radio" name="backup-import-mode" value="replace">
+                <div>
+                  <strong>Replace All</strong>
+                  <span>Soft-delete existing data and replace it with this file</span>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <details class="backup-neon-help">
+            <summary>Migrating from Moneta (Neon)? Copy export SQL</summary>
+            <p class="backup-note" style="margin:8px 0;">Replace <code>USER_EMAIL_HERE</code> with the user's email, run in Neon SQL Editor, copy the JSON result, save as <code>.json</code>, and select it above.</p>
+            <pre class="backup-sql-box" id="backup-neon-sql"></pre>
+            <button type="button" class="secondary-button compact-btn" id="backup-copy-sql-btn">Copy SQL</button>
+          </details>
+
+          <p class="form-error hidden" id="backup-import-error" role="alert"></p>
+          <div class="modal-actions">
+            <button type="button" class="secondary-button" id="cancel-backup-import">Close</button>
+            <button type="button" class="primary-button" id="backup-import-btn" disabled>Import Data <span>→</span></button>
+          </div>
+        </div>
+      </div>
     </section>
   </div>
 

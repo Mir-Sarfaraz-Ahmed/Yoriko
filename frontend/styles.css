@@ -266,15 +266,20 @@ html:not(.has-session) #app-shell {
 
 .auth-brand {
   display: flex;
+  justify-content: center;
   align-items: center;
-  gap: 11px;
-  color: var(--text);
-  font: 800 24px var(--font);
-  letter-spacing: -0.9px;
+  color: #F5F5F7;
+  margin-bottom: 4px;
+}
+
+:root[data-theme="light"] .auth-brand,
+:root[data-theme="light"] .brand {
+  color: #0A0A0C;
 }
 
 .auth-subtitle {
-  margin: 8px 0 22px;
+  margin: 10px 0 22px;
+  text-align: center;
   color: var(--muted);
   font-size: 13px;
   line-height: 1.45;
@@ -372,39 +377,48 @@ html:not(.has-session) #app-shell {
 .brand {
   display: flex;
   align-items: center;
-  gap: 11px;
-  color: var(--text);
-  font: 800 22px var(--font);
-  letter-spacing: -0.9px;
+  color: #F5F5F7;
   text-decoration: none;
   margin: 0 0 36px 8px;
 }
 
-.brand-dot {
-  color: var(--accent);
+.yoriko-logo {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  user-select: none;
 }
 
-.brand-mark {
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: flex-end;
-  gap: 3px;
-  padding: 5px;
-  border-radius: 9px;
-  background: var(--accent-soft);
+.yoriko-logo--horizontal {
+  flex-direction: row;
+  gap: 8px;
 }
 
-.brand-mark span {
+.yoriko-logo--stacked {
+  flex-direction: column;
+  gap: 14px;
+}
+
+.yoriko-mark {
   display: block;
-  width: 4.5px;
-  border-radius: 3px;
-  background: var(--accent);
+  flex-shrink: 0;
 }
 
-.brand-mark span:nth-child(1) { height: 8px; }
-.brand-mark span:nth-child(2) { height: 14px; }
-.brand-mark span:nth-child(3) { height: 18px; }
+.yoriko-wordmark {
+  font-family: 'Space Grotesk', 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: inherit;
+}
+
+.yoriko-wordmark--horizontal {
+  font-size: 20px;
+}
+
+.yoriko-wordmark--stacked {
+  font-size: 36px;
+}
 
 .side-label {
   font-size: 10px;

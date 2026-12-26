@@ -377,6 +377,7 @@ function toOccurredAtIso(dateStr) {
 
 function getDisplayName() {
   return (
+    state.profile?.display_name ||
     state.profile?.full_name ||
     state.session?.user?.user_metadata?.full_name ||
     (state.session?.user?.email ? state.session.user.email.split('@')[0] : null) ||
@@ -705,7 +706,7 @@ function getEffectiveTransactions() {
     const catLabel = typeUpper === 'TRANSFER'
       ? 'Transfer'
       : (categoryMap.get(String(tx.category_id)) || 'General');
-    const noteText = tx.note || '';
+    const noteText = tx.description ?? tx.note ?? '';
 
     return {
       ...tx,
@@ -1594,7 +1595,7 @@ async function handleTransactionSubmit(event) {
       category_id: categoryId,
       type: txTypeLower,
       amount,
-      note: rawDescription || null,
+      description: rawDescription || null,
       occurred_at: toOccurredAtIso(date)
     });
 
@@ -3116,8 +3117,7 @@ async function handleDebtSubmit(event) {
   const amount = Number($('debt-amount').value || state.debtKeypadValue);
   const walletId = $('debt-account').value || null;
   const note = $('debt-note').value.trim() || null;
-  const dueDateRaw = $('debt-due-date').value || null;
-  const dueDate = dueDateRaw ? toOccurredAtIso(dueDateRaw) : null;
+  const dueDate = $('debt-due-date').value || null;
 
   if (!Number.isFinite(amount) || amount <= 0) {
     errEl.textContent = 'Please tap the amount to enter a value greater than 0.';
@@ -3143,8 +3143,7 @@ async function handleDebtSubmit(event) {
       amount,
       note,
       due_date: dueDate,
-      is_settled: false,
-      settled_at: null
+      is_settled: false
     });
 
     // If a wallet is selected, also create a matching transaction so wallet balance reflects it
@@ -3157,7 +3156,7 @@ async function handleDebtSubmit(event) {
         category_id: null,
         type: direction === 'owed_to_me' ? 'expense' : 'income',
         amount,
-        note: note || (direction === 'owed_to_me' ? `Lent to ${personName}` : `Borrowed from ${personName}`),
+        description: note || (direction === 'owed_to_me' ? `Lent to ${personName}` : `Borrowed from ${personName}`),
         occurred_at: new Date().toISOString()
       });
     }
@@ -3240,8 +3239,7 @@ async function handleSettleDebtSubmit(event) {
     } else {
       await saveLocalAndQueue('debts', {
         ...debt,
-        is_settled: true,
-        settled_at: now
+        is_settled: true
       });
     }
 
@@ -3255,7 +3253,7 @@ async function handleSettleDebtSubmit(event) {
         category_id: null,
         type: isLent ? 'income' : 'expense',
         amount: settleVal,
-        note: isLent
+        description: isLent
           ? `Repayment from ${debt.person_name}`
           : `Repayment to ${debt.person_name}`,
         occurred_at: now
@@ -3313,9 +3311,9 @@ async function handleProfileSubmit(event) {
     const updated = await saveLocalAndQueue('profiles', {
       ...(state.profile || {}),
       id: userId,
-      email: state.profile?.email || state.session?.user?.email || null,
-      full_name: fullName,
-      currency: state.profile?.currency || 'INR'
+      display_name: fullName,
+      currency: state.profile?.currency || 'INR',
+      theme_accent: state.accent || state.profile?.theme_accent || 'emerald'
     });
     state.profile = updated;
     closeProfileModal();

@@ -89,6 +89,20 @@ function normalizeWalletType(type) {
   return 'cash';
 }
 
+function toDateOnly(value) {
+  if (!value) return null;
+  const str = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  const match = str.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (match) return match[1];
+  const parsed = new Date(str);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const y = parsed.getFullYear();
+  const m = String(parsed.getMonth() + 1).padStart(2, '0');
+  const d = String(parsed.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function normalizePayload(tableName, record) {
   const now = nowIso();
   const baseId = record.id || newId();
@@ -99,9 +113,9 @@ function normalizePayload(tableName, record) {
     case 'profiles':
       return {
         id: baseId,
-        email: record.email || null,
-        full_name: record.full_name || null,
+        display_name: record.display_name ?? record.full_name ?? null,
         currency: record.currency || 'INR',
+        theme_accent: record.theme_accent || null,
         created_at: createdAt,
         updated_at: updatedAt
       };
@@ -113,6 +127,7 @@ function normalizePayload(tableName, record) {
         name: String(record.name || 'Wallet').trim(),
         type: normalizedType || 'cash',
         initial_balance: Number(record.initial_balance ?? 0),
+        currency: record.currency || 'INR',
         color: record.color || '#34d399',
         icon: record.icon || normalizedType || 'cash',
         is_archived: Boolean(record.is_archived),
@@ -136,6 +151,7 @@ function normalizePayload(tableName, record) {
     case 'transactions': {
       const txType = String(record.type || 'expense').toLowerCase();
       const safeType = txType === 'income' || txType === 'transfer' ? txType : 'expense';
+      const rawDesc = record.description ?? record.note ?? null;
       return {
         id: baseId,
         user_id: record.user_id,
@@ -144,7 +160,7 @@ function normalizePayload(tableName, record) {
         category_id: safeType === 'transfer' ? null : (record.category_id || null),
         type: safeType,
         amount: Number(record.amount || 0),
-        note: record.note != null ? String(record.note).trim() || null : null,
+        description: rawDesc != null ? String(rawDesc).trim() || null : null,
         occurred_at: record.occurred_at || now,
         created_at: createdAt,
         updated_at: updatedAt,
@@ -160,9 +176,8 @@ function normalizePayload(tableName, record) {
         direction: dir === 'i_owe' ? 'i_owe' : 'owed_to_me',
         amount: Number(record.amount || 0),
         note: record.note != null ? String(record.note).trim() || null : null,
-        due_date: record.due_date || null,
+        due_date: toDateOnly(record.due_date),
         is_settled: Boolean(record.is_settled),
-        settled_at: record.settled_at || null,
         created_at: createdAt,
         updated_at: updatedAt,
         deleted_at: record.deleted_at || null

@@ -923,10 +923,12 @@ function toggleSyncStatusPopover(forceOpen) {
   }
 }
 
+let syncCollapseTimer = null;
+let prevSyncState = null;
+
 function updateSyncBadge() {
   const btn = $('sync-status-btn');
-  const dotEl = btn?.querySelector('.sync-status-dot');
-  const countEl = $('sync-status-count');
+  const labelEl = $('sync-status-label');
   const popover = $('sync-status-popover');
   const popoverTextEl = $('sync-status-popover-text');
   const storageLabel = $('storage-label');
@@ -942,41 +944,72 @@ function updateSyncBadge() {
   }
 
   let syncState = 'synced';
+  let pillLabel = 'Synced';
   let popoverText = 'Synced · Up to date';
-  let showCount = false;
+  let titleText = 'Synced';
 
   if (state.isSyncing || state.syncStatus === 'syncing') {
     syncState = 'syncing';
+    pillLabel = 'Syncing…';
     popoverText = 'Syncing with Yoriko Cloud...';
+    titleText = 'Syncing…';
     if (storageLabel) storageLabel.innerHTML = '<i></i> Syncing with Yoriko Cloud...';
   } else if (state.syncStatus === 'error') {
     syncState = 'error';
-    showCount = pendingCount > 0;
+    pillLabel = 'Sync error';
     popoverText = state.syncError
       ? `Sync error · ${state.syncError}`
       : `Sync error · ${pendingCount} pending`;
+    titleText = popoverText;
     if (storageLabel) storageLabel.innerHTML = `<i></i> Sync error${pendingCount > 0 ? ` · ${pendingCount} pending` : ''}`;
   } else if (state.isOffline || !navigator.onLine || state.syncStatus === 'offline' || pendingCount > 0) {
     syncState = 'offline';
     if (pendingCount > 0) {
-      showCount = true;
+      pillLabel = `Offline · ${pendingCount}`;
       popoverText = `Offline · ${pendingCount} pending update${pendingCount === 1 ? '' : 's'}`;
       if (storageLabel) storageLabel.innerHTML = `<i></i> Offline queue · ${pendingCount} pending`;
     } else {
+      pillLabel = 'Offline';
       popoverText = 'Offline · All changes saved locally';
       if (storageLabel) storageLabel.innerHTML = '<i></i> Cached locally · Offline';
     }
+    titleText = popoverText;
   } else {
     if (storageLabel) storageLabel.innerHTML = '<i></i> Synced with Yoriko Cloud';
   }
 
   btn.dataset.sync = syncState;
+  btn.title = titleText;
   btn.setAttribute('aria-label', `Sync status: ${popoverText}`);
-  if (dotEl) dotEl.classList.toggle('hidden', showCount);
-  if (countEl) {
-    countEl.classList.toggle('hidden', !showCount);
-    countEl.textContent = showCount ? String(pendingCount) : '';
+  if (labelEl) labelEl.textContent = pillLabel;
+
+  // Dynamic folding behavior:
+  // - syncing / offline / error: cancel any pending collapse and stay expanded
+  // - transitioning into synced from an active state: hold open ~1.8s, then fold closed
+  // - initial idle boot synced: remain collapsed as compact green dot
+  if (syncState !== 'synced') {
+    if (syncCollapseTimer) {
+      clearTimeout(syncCollapseTimer);
+      syncCollapseTimer = null;
+    }
+    btn.dataset.expanded = 'true';
+  } else if (prevSyncState !== null && prevSyncState !== 'synced') {
+    if (syncCollapseTimer) {
+      clearTimeout(syncCollapseTimer);
+      syncCollapseTimer = null;
+    }
+    btn.dataset.expanded = 'true';
+    syncCollapseTimer = setTimeout(() => {
+      syncCollapseTimer = null;
+      if (btn.dataset.sync === 'synced') {
+        btn.dataset.expanded = 'false';
+      }
+    }, 1800);
+  } else if (prevSyncState === null) {
+    btn.dataset.expanded = 'false';
   }
+  prevSyncState = syncState;
+
   if (popover) popover.dataset.sync = syncState;
   if (popoverTextEl) popoverTextEl.textContent = popoverText;
   if (popover && !popover.classList.contains('hidden')) {
@@ -1121,7 +1154,7 @@ function renderWalletStrip(accounts) {
   let html = `
     <button type="button" class="wallet-card all-card ${state.selectedAccountId === 'all' ? 'active' : ''}" data-account-id="all">
       <div class="wallet-card-top">
-        <span class="wallet-badge">ALL</span>
+        <span class="wallet-badge" data-wallet-type="all">ALL</span>
         <span class="wallet-type-tag">OVERVIEW</span>
       </div>
       <strong class="wallet-name">All Accounts</strong>
@@ -1132,15 +1165,19 @@ function renderWalletStrip(accounts) {
   for (const acc of accounts) {
     const isActive = String(state.selectedAccountId) === String(acc.id);
     const color = sanitizeColor(acc.color, '#30d158');
+    const walletTypeSlug = String(acc.type || 'cash').trim().toLowerCase();
     const cardGradient = `linear-gradient(135deg, ${color}24 0%, rgba(255,255,255,0.03) 50%, rgba(0,0,0,0.08) 100%)`;
 
     html += `
       <div class="wallet-card ${isActive ? 'active' : ''}" role="button" tabindex="0" aria-pressed="${isActive}" data-account-id="${escapeHtml(acc.id)}" style="--wallet-accent:${color}; background-image:${cardGradient}">
         <div class="wallet-card-top">
-          <span class="wallet-badge">${escapeHtml(String(acc.type || 'cash').toUpperCase())}</span>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" class="wallet-quick-edit" data-quick-edit-wallet="${escapeHtml(acc.id)}" title="Edit wallet" aria-label="Edit ${escapeHtml(acc.name)}">✎</button>
-          </div>
+          <span class="wallet-badge" data-wallet-type="${escapeHtml(walletTypeSlug)}">${escapeHtml(walletTypeSlug.toUpperCase())}</span>
+          <button type="button" class="wallet-quick-edit" data-quick-edit-wallet="${escapeHtml(acc.id)}" title="Edit wallet" aria-label="Edit ${escapeHtml(acc.name)}">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"/>
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+            </svg>
+          </button>
         </div>
         <strong class="wallet-name">${escapeHtml(acc.name)}</strong>
         <span class="wallet-balance">${formatCurrency(acc.currentBalance)}</span>
@@ -1163,15 +1200,19 @@ function updateWalletScrollButtons() {
   const strip = $('wallet-strip');
   const leftBtn = $('wallet-scroll-left');
   const rightBtn = $('wallet-scroll-right');
-  if (!strip || !leftBtn || !rightBtn) return;
+  if (!strip) return;
 
   const canScroll = strip.scrollWidth > strip.clientWidth + 2;
+  const hasOverflowRight = canScroll && (strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 2);
+  strip.classList.toggle('has-overflow-right', hasOverflowRight);
+
+  if (!leftBtn || !rightBtn) return;
   leftBtn.classList.toggle('hidden', !canScroll);
   rightBtn.classList.toggle('hidden', !canScroll);
   if (!canScroll) return;
 
   leftBtn.disabled = strip.scrollLeft <= 2;
-  rightBtn.disabled = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 2;
+  rightBtn.disabled = !hasOverflowRight;
 }
 
 function scrollWalletCardIntoView(accountId) {
@@ -1197,32 +1238,89 @@ function renderSummary(accounts, scopedTxns) {
 
   let income = 0;
   let expenses = 0;
+  let incomeCount = 0;
+  let expenseCount = 0;
   const targetId = state.selectedAccountId === 'all' ? null : String(state.selectedAccountId);
 
   for (const tx of scopedTxns) {
     const amt = Number(tx.amount) || 0;
     if (tx.type === 'INCOME') {
       income += amt;
+      incomeCount += 1;
     } else if (tx.type === 'EXPENSE') {
       expenses += amt;
+      expenseCount += 1;
     } else if (tx.type === 'TRANSFER' && targetId !== null) {
-      if (tx.toAccountId && String(tx.toAccountId) === targetId) income += amt;
-      else if (String(tx.accountId) === targetId) expenses += amt;
+      if (tx.toAccountId && String(tx.toAccountId) === targetId) {
+        income += amt;
+        incomeCount += 1;
+      } else if (String(tx.accountId) === targetId) {
+        expenses += amt;
+        expenseCount += 1;
+      }
     }
   }
-
-  const savingsRate = income > 0 ? Math.max(0, ((income - expenses) / income) * 100) : 0;
 
   const balEl = $('totalBalance');
   const incEl = $('totalIncome');
   const expEl = $('totalExpenses');
   const savEl = $('savingsRate');
+  const incCountEl = $('incomeCountLabel');
+  const expCountEl = $('expenseCountLabel');
+  const savLabelEl = $('savingsRateLabel');
+  const savMetaEl = $('savingsRateMeta');
 
   $('balance-scope-label').textContent = scopeLabel;
   animateValue(balEl, balEl?._lastNumericValue ?? 0, balance, 320, formatCurrency);
   animateValue(incEl, incEl?._lastNumericValue ?? 0, income, 320, formatCurrency);
   animateValue(expEl, expEl?._lastNumericValue ?? 0, expenses, 320, formatCurrency);
-  animateValue(savEl, savEl?._lastNumericValue ?? 0, savingsRate, 320, (v) => `${v.toFixed(1)}%`);
+
+  if (incCountEl) {
+    incCountEl.textContent = incomeCount > 0 ? `${incomeCount} ${incomeCount === 1 ? 'entry' : 'entries'}` : '';
+  }
+  if (expCountEl) {
+    expCountEl.textContent = expenseCount > 0 ? `${expenseCount} ${expenseCount === 1 ? 'entry' : 'entries'}` : '';
+  }
+
+  if (income > 0 && income > expenses) {
+    const savingsRate = ((income - expenses) / income) * 100;
+    savEl?.classList.remove('savings-negative');
+    animateValue(savEl, savEl?._lastNumericValue ?? 0, savingsRate, 320, (v) => `${v.toFixed(1)}%`);
+    if (savLabelEl) {
+      savLabelEl.textContent = 'Net retained';
+      savLabelEl.className = 'positive-text';
+    }
+    if (savMetaEl) savMetaEl.textContent = 'Of income';
+  } else if (expenses > income) {
+    savEl?.classList.add('savings-negative');
+    if (income > 0) {
+      const savingsRate = ((income - expenses) / income) * 100;
+      animateValue(savEl, savEl?._lastNumericValue ?? 0, savingsRate, 320, (v) => `${v.toFixed(1)}%`);
+      if (savMetaEl) savMetaEl.textContent = 'Deficit';
+    } else {
+      if (savEl?._rafId) {
+        cancelAnimationFrame(savEl._rafId);
+        savEl._rafId = null;
+      }
+      if (savEl) {
+        savEl._lastNumericValue = 0;
+        savEl.textContent = 'Deficit';
+      }
+      if (savMetaEl) savMetaEl.textContent = 'No income';
+    }
+    if (savLabelEl) {
+      savLabelEl.textContent = 'Overspent';
+      savLabelEl.className = 'negative-muted-text';
+    }
+  } else {
+    savEl?.classList.remove('savings-negative');
+    animateValue(savEl, savEl?._lastNumericValue ?? 0, 0, 320, (v) => `${v.toFixed(1)}%`);
+    if (savLabelEl) {
+      savLabelEl.textContent = 'Break-even';
+      savLabelEl.className = 'neutral-text';
+    }
+    if (savMetaEl) savMetaEl.textContent = income > 0 ? 'Of income' : 'No activity';
+  }
 }
 
 function renderBarChart(scopedTxns) {
@@ -1273,11 +1371,17 @@ function renderBarChart(scopedTxns) {
   const yLabels = document.querySelector('.chart-y-labels');
   if (yLabels) {
     yLabels.innerHTML = [1, 0.75, 0.5, 0.25, 0]
-      .map((f) => `<span>${formatCompactCurrency(maxVal * f).replace('₹', '')}</span>`)
+      .map((f) => `<span>${formatCompactCurrency(maxVal * f)}</span>`)
       .join('');
   }
 
   const barGroups = $('barGroups');
+  const tooltip = $('chartTooltip');
+  if (tooltip) {
+    tooltip.classList.add('hidden');
+    tooltip.setAttribute('aria-hidden', 'true');
+  }
+
   if (barGroups) {
     if (sortedKeys.length === 0) {
       barGroups.innerHTML = '<div class="bar-group"><span class="bar-label">No data</span></div>';
@@ -1290,15 +1394,67 @@ function renderBarChart(scopedTxns) {
         const label = Number.isNaN(labelDate.getTime())
           ? key
           : labelDate.toLocaleDateString('en-US', { month: 'short' });
+        const fullLabel = Number.isNaN(labelDate.getTime())
+          ? key
+          : labelDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 
         return `
-          <div class="bar-group" title="${escapeHtml(label)}: Income ${formatCurrency(income)} · Expenses ${formatCurrency(expense)}">
+          <div class="bar-group" tabindex="0" data-label="${escapeHtml(fullLabel)}" data-income="${income}" data-expense="${expense}" aria-label="${escapeHtml(fullLabel)}: Income ${formatCurrency(income)}, Expenses ${formatCurrency(expense)}">
             <div class="bar income" style="height:${incH}%"></div>
             <div class="bar expense" style="height:${expH}%"></div>
             <span class="bar-label">${escapeHtml(label)}</span>
           </div>
         `;
       }).join('');
+    }
+
+    if (!barGroups._tooltipBound) {
+      barGroups._tooltipBound = true;
+      const showTooltip = (group) => {
+        const tip = $('chartTooltip');
+        const plot = barGroups.closest('.chart-plot');
+        if (!tip || !plot || !group || !group.dataset.label) return;
+        const inc = Number(group.dataset.income) || 0;
+        const exp = Number(group.dataset.expense) || 0;
+        tip.innerHTML = `
+          <strong>${escapeHtml(group.dataset.label)}</strong>
+          <div class="chart-tooltip-row"><span><i style="background:var(--income)"></i>Income</span><b>${escapeHtml(formatCurrency(inc))}</b></div>
+          <div class="chart-tooltip-row"><span><i style="background:var(--expense)"></i>Expenses</span><b>${escapeHtml(formatCurrency(exp))}</b></div>
+        `;
+        tip.classList.remove('hidden');
+        tip.setAttribute('aria-hidden', 'false');
+        const plotRect = plot.getBoundingClientRect();
+        const grpRect = group.getBoundingClientRect();
+        const tipHalf = (tip.offsetWidth || 120) / 2;
+        const rawLeft = grpRect.left - plotRect.left + grpRect.width / 2;
+        const clampedLeft = Math.max(tipHalf + 2, Math.min(plotRect.width - tipHalf - 2, rawLeft));
+        tip.style.left = `${clampedLeft}px`;
+        tip.style.top = '0px';
+      };
+      const hideTooltip = () => {
+        const tip = $('chartTooltip');
+        if (!tip) return;
+        tip.classList.add('hidden');
+        tip.setAttribute('aria-hidden', 'true');
+      };
+      barGroups.addEventListener('pointerover', (e) => {
+        const group = e.target.closest('.bar-group[data-label]');
+        if (group) showTooltip(group);
+      });
+      barGroups.addEventListener('pointerout', (e) => {
+        if (!e.relatedTarget || !barGroups.contains(e.relatedTarget) || !e.relatedTarget.closest?.('.bar-group[data-label]')) {
+          hideTooltip();
+        }
+      });
+      barGroups.addEventListener('focusin', (e) => {
+        const group = e.target.closest('.bar-group[data-label]');
+        if (group) showTooltip(group);
+      });
+      barGroups.addEventListener('focusout', (e) => {
+        if (!e.relatedTarget || !barGroups.contains(e.relatedTarget)) {
+          hideTooltip();
+        }
+      });
     }
   }
 
@@ -1318,31 +1474,59 @@ function renderDonutChart(scopedTxns) {
 
     const cat = tx.category || 'Other';
     const amt = Number(tx.amount) || 0;
-    byCategory.set(cat, (byCategory.get(cat) || 0) + amt);
+    const prev = byCategory.get(cat);
+    if (prev) {
+      prev.val += amt;
+    } else {
+      byCategory.set(cat, { cat, catId: tx.categoryId ? String(tx.categoryId) : null, val: amt });
+    }
     totalSpent += amt;
   }
 
-  const entries = Array.from(byCategory.entries()).sort((a, b) => b[1] - a[1]);
+  const sortedEntries = Array.from(byCategory.values()).sort((a, b) => b.val - a.val);
   const donut = $('donutChart');
   const legend = $('categoryLegend');
   $('donutTotal').textContent = formatCompactCurrency(totalSpent);
 
-  if (entries.length === 0 || totalSpent <= 0) {
+  if (sortedEntries.length === 0 || totalSpent <= 0) {
     if (donut) donut.style.background = 'var(--panel2)';
     if (legend) legend.innerHTML = '<div class="category-item"><span>No expenses yet</span></div>';
     return;
   }
 
+  // Prefer exact categoryId match; fall back to expense-type category name match
+  // so income categories with shared names (e.g. "Other") never override expense colors.
+  const colorById = new Map();
+  const colorByExpenseName = new Map();
+  for (const c of state.categories) {
+    if (!c?.color) continue;
+    colorById.set(String(c.id), c.color);
+    const label = `${c.icon ? c.icon + ' ' : ''}${c.name}`.trim();
+    const isExpense = String(c.type || 'expense').toLowerCase() !== 'income';
+    if (isExpense || !colorByExpenseName.has(label)) {
+      colorByExpenseName.set(label, c.color);
+    }
+  }
+
+  let displayEntries = sortedEntries;
+  if (sortedEntries.length > 6) {
+    const head = sortedEntries.slice(0, 5);
+    const tailVal = sortedEntries.slice(5).reduce((sum, item) => sum + item.val, 0);
+    displayEntries = [...head, { cat: 'Other', catId: null, val: tailVal, isTail: true }];
+  }
+
   let accPct = 0;
-  const customColorMap = new Map(
-    state.categories.map((c) => [`${c.icon ? c.icon + ' ' : ''}${c.name}`.trim(), c.color])
-  );
-  const segments = entries.slice(0, 6).map(([cat, val], idx) => {
-    const pct = (val / totalSpent) * 100;
+  const segments = displayEntries.map((item, idx) => {
+    const isLast = idx === displayEntries.length - 1;
+    const pct = (item.val / totalSpent) * 100;
     const start = accPct;
-    accPct += pct;
-    const color = sanitizeColor(customColorMap.get(cat), DONUT_COLORS[idx % DONUT_COLORS.length]);
-    return { cat, val, pct, color, stop: `${color} ${start.toFixed(1)}% ${accPct.toFixed(1)}%` };
+    const end = isLast ? 100 : accPct + pct;
+    accPct = end;
+    const rawColor = item.isTail
+      ? '#64748b'
+      : ((item.catId && colorById.get(item.catId)) || colorByExpenseName.get(item.cat.trim()));
+    const color = sanitizeColor(rawColor, DONUT_COLORS[idx % DONUT_COLORS.length]);
+    return { cat: item.cat, val: item.val, pct, color, stop: `${color} ${start.toFixed(2)}% ${end.toFixed(2)}%` };
   });
 
   if (donut) {
@@ -1352,8 +1536,8 @@ function renderDonutChart(scopedTxns) {
   if (legend) {
     legend.innerHTML = segments.map((s) => `
       <div class="category-item">
-        <span class="category-color" style="background:${s.color}"></span>
-        <span>${escapeHtml(s.cat)}</span>
+        <span class="category-color" style="background-color:${escapeHtml(s.color)}"></span>
+        <span title="${escapeHtml(s.cat)}">${escapeHtml(s.cat)}</span>
         <strong>${Math.round(s.pct)}%</strong>
       </div>
     `).join('');
@@ -3052,7 +3236,6 @@ function setActiveView(view) {
 
   $('nav-overview-link')?.classList.toggle('active', !isDebts);
   $('nav-debts-btn')?.classList.toggle('active', isDebts);
-  $('navbar-home-btn')?.classList.toggle('active', !isDebts);
   const pageTitle = $('pageTitle');
   if (pageTitle) pageTitle.textContent = isDebts ? 'Friends & IOUs' : 'Overview';
 
@@ -3904,12 +4087,6 @@ function bindEvents() {
     triggerHaptic(8);
     toggleSidebar();
   });
-  $('navbar-home-btn')?.addEventListener('click', () => {
-    triggerHaptic(8);
-    setActiveView('overview');
-    if (window.innerWidth <= 767) toggleSidebar(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  });
   $('sidebar-overlay').addEventListener('click', () => toggleSidebar(false));
   $('resync-btn')?.addEventListener('click', () => {
     triggerHaptic(8);
@@ -4391,6 +4568,10 @@ function bindEvents() {
 
   walletStrip.addEventListener('scroll', updateWalletScrollButtons, { passive: true });
   window.addEventListener('resize', updateWalletScrollButtons, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') {
+    const walletStripRO = new ResizeObserver(() => updateWalletScrollButtons());
+    walletStripRO.observe(walletStrip);
+  }
 
   $('wallet-scroll-left')?.addEventListener('click', () => {
     triggerHaptic(8);

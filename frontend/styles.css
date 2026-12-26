@@ -819,10 +819,14 @@ body.intro-locking {
 .landing-bento {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
   gap: 14px;
 }
 
 .bento-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   padding: 20px;
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.03);

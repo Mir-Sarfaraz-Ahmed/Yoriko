@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Yoriko</string>
+    <string name="title_activity_main">Yoriko</string>
+    <string name="package_name">com.yoriko.financemanager</string>
+    <string name="custom_url_scheme">com.yoriko.financemanager</string>
+</resources>

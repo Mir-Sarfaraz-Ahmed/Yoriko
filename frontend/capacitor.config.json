@@ -1,0 +1,8 @@
+{
+  "appId": "com.yoriko.financemanager",
+  "appName": "Yoriko",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

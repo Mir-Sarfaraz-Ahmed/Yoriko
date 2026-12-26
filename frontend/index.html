@@ -69,6 +69,10 @@
         </span>
       </a>
       <nav class="landing-nav-actions" aria-label="Landing actions">
+        <button type="button" class="theme-icon-btn" id="landing-theme-toggle" aria-label="Switch to light mode" title="Switch to light mode" aria-pressed="false">
+          <svg class="theme-icon theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg class="theme-icon theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
         <button type="button" class="landing-ghost-btn" id="landing-nav-signin">Sign in</button>
         <button type="button" class="landing-crimson-btn" id="landing-nav-open">Open App</button>
       </nav>
@@ -104,7 +108,7 @@
             <div class="preview-balance">₹48,250.00</div>
             <div class="preview-wallets">
               <span class="preview-chip"><em style="background:#30d158"></em>Cash</span>
-              <span class="preview-chip"><em style="background:#0a84ff"></em>HDFC Bank</span>
+              <span class="preview-chip"><em style="background:#0a84ff"></em>Bank</span>
               <span class="preview-chip"><em style="background:#bf5af2"></em>UPI</span>
             </div>
             <div class="preview-divider"></div>
@@ -113,7 +117,7 @@
                 <span class="preview-tx-icon income">↙</span>
                 <div class="preview-tx-copy">
                   <strong>Freelance Retainer</strong>
-                  <span>Income · HDFC Bank</span>
+                  <span>Income · Bank</span>
                 </div>
                 <span class="preview-tx-amt income">+₹15,000</span>
               </div>
@@ -129,7 +133,7 @@
                 <span class="preview-tx-icon transfer">⇄</span>
                 <div class="preview-tx-copy">
                   <strong>ATM Withdrawal</strong>
-                  <span>Transfer · HDFC → Cash</span>
+                  <span>Transfer · Bank → Cash</span>
                 </div>
                 <span class="preview-tx-amt transfer">₹2,500</span>
               </div>
@@ -182,6 +186,10 @@
     <div class="auth-bg-glow" aria-hidden="true"></div>
 
     <button type="button" class="auth-back-link" id="auth-back-landing">← Back to overview</button>
+    <button type="button" class="theme-icon-btn auth-theme-btn" id="auth-theme-toggle" aria-label="Switch to light mode" title="Switch to light mode" aria-pressed="false">
+      <svg class="theme-icon theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+      <svg class="theme-icon theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+    </button>
 
     <div class="auth-stage">
       <div class="auth-card" id="auth-card">

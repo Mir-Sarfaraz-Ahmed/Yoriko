@@ -348,13 +348,23 @@ function applyThemeAndAccent(themeMode, accentColor) {
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', theme === 'light' ? '#f2f2f7' : '#000000');
+    metaTheme.setAttribute('content', theme === 'light' ? '#F5F5F7' : '#0A0A0C');
   }
 
   const icon = $('theme-toggle-icon');
   const label = $('theme-toggle-label');
   if (icon) icon.textContent = theme === 'light' ? '☀' : '☾';
   if (label) label.textContent = theme === 'light' ? 'Light' : 'Dark';
+
+  const isLight = theme === 'light';
+  const toggleLabel = isLight ? 'Switch to dark mode' : 'Switch to light mode';
+  ['landing-theme-toggle', 'auth-theme-toggle'].forEach((id) => {
+    const btn = $(id);
+    if (!btn) return;
+    btn.setAttribute('aria-label', toggleLabel);
+    btn.setAttribute('title', toggleLabel);
+    btn.setAttribute('aria-pressed', String(isLight));
+  });
 
   document.querySelectorAll('.accent-swatch').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.accentChoice === accent);
@@ -363,7 +373,13 @@ function applyThemeAndAccent(themeMode, accentColor) {
 
 async function persistThemePreference(themeMode, accentColor) {
   triggerHaptic(8);
+  const root = document.documentElement;
+  root.classList.add('theme-transitioning');
+  clearTimeout(persistThemePreference._timer);
   applyThemeAndAccent(themeMode, accentColor);
+  persistThemePreference._timer = setTimeout(() => {
+    root.classList.remove('theme-transitioning');
+  }, 240);
 }
 
 // Local Dexie State Helpers & Auth Lifecycle
@@ -3786,6 +3802,14 @@ function bindEvents() {
   });
 
   $('theme-toggle').addEventListener('click', () => {
+    const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
+    persistThemePreference(nextTheme, state.accent);
+  });
+  $('landing-theme-toggle')?.addEventListener('click', () => {
+    const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
+    persistThemePreference(nextTheme, state.accent);
+  });
+  $('auth-theme-toggle')?.addEventListener('click', () => {
     const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
     persistThemePreference(nextTheme, state.accent);
   });

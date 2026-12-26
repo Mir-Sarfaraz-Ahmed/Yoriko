@@ -722,6 +722,12 @@ function setAuthMode(mode) {
   const isRegister = mode === 'register';
   const tabsEl = $('auth-tabs');
   if (tabsEl) tabsEl.dataset.mode = isRegister ? 'register' : 'login';
+  const subtitleEl = $('auth-subtitle');
+  if (subtitleEl) {
+    subtitleEl.textContent = isRegister
+      ? 'Start your private ledger in seconds.'
+      : 'Welcome back to your personal ledger.';
+  }
   $('auth-tab-login').classList.toggle('active', !isRegister);
   $('auth-tab-register').classList.toggle('active', isRegister);
   $('auth-tab-login').setAttribute('aria-selected', String(!isRegister));
@@ -3681,6 +3687,19 @@ function bindEvents() {
   $('auth-tab-login').addEventListener('click', () => setAuthMode('login'));
   $('auth-tab-register').addEventListener('click', () => setAuthMode('register'));
   $('auth-form').addEventListener('submit', handleAuthSubmit);
+
+  $('auth-password-toggle')?.addEventListener('click', () => {
+    const input = $('auth-password');
+    const btn = $('auth-password-toggle');
+    if (!input || !btn) return;
+    triggerHaptic(6);
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    btn.setAttribute('aria-pressed', String(show));
+    btn.querySelector('.eye-show')?.classList.toggle('hidden', show);
+    btn.querySelector('.eye-hide')?.classList.toggle('hidden', !show);
+  });
 
   $('theme-toggle').addEventListener('click', () => {
     const nextTheme = state.theme === 'dark' ? 'light' : 'dark';

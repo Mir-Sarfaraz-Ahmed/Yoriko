@@ -261,7 +261,7 @@ export async function checkForUpdates({ manual = false } = {}) {
 
     if (remoteBuild > localBuild) {
       latestManifest = remote;
-      setStatusReadout(`Update available: v${remote.version} (Build ${remoteBuild})`);
+      setStatusReadout(`Update available: v${remote.version}`);
 
       const skippedBuild = Number(localStorage.getItem(KEY_SKIPPED_BUILD) || 0);
       if (manual || skippedBuild !== remoteBuild) {
@@ -270,9 +270,9 @@ export async function checkForUpdates({ manual = false } = {}) {
       return { status: 'update-available', manifest: remote };
     }
 
-    setStatusReadout(`Up to date · v${currentVersion} (Build ${localBuild})`);
+    setStatusReadout('Up to date · Checked just now');
     if (manual) {
-      toastFn(`Yoriko v${currentVersion} (Build ${localBuild}) is up to date.`, 'success');
+      toastFn(`Yoriko v${currentVersion} is up to date.`, 'success');
     }
     return { status: 'up-to-date' };
   } catch (err) {
@@ -301,7 +301,7 @@ export function initAppUpdater({ appVersion, appBuild, showToast, openModal, clo
   const prefCard = document.getElementById('pref-updates-card');
   const prefVer = document.getElementById('pref-current-version');
   if (prefVer) {
-    prefVer.textContent = `v${currentVersion} · Build ${currentBuild}`;
+    prefVer.textContent = `v${currentVersion}`;
   }
   if (prefCard) {
     prefCard.classList.toggle('hidden', !isNativeUpdaterAvailable());
@@ -309,7 +309,7 @@ export function initAppUpdater({ appVersion, appBuild, showToast, openModal, clo
 
   if (!isNativeUpdaterAvailable()) return;
 
-  setStatusReadout(`Installed: v${currentVersion} (Build ${currentBuild})`);
+  setStatusReadout('Installed version');
 
   // Native manifest callback
   window.__yorikoManifestCallback = (jsonStr) => {

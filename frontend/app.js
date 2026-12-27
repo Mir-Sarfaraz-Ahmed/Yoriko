@@ -441,6 +441,11 @@ function applyThemeAndAccent(themeMode, accentColor) {
   });
 
   syncThemeCardSelection(accent);
+  try {
+    window.YorikoSystemUI?.setDarkMode?.(!isLight);
+  } catch {
+    // ignore outside native bridge
+  }
   void resyncReminders();
 
   // Immediately re-render Cash Flow & Donut charts so theme/mode changes update live
@@ -5778,6 +5783,15 @@ async function init() {
   applyThemeAndAccent(state.theme, state.accent);
   if (isNativePlatform()) {
     document.documentElement.classList.add('native-android');
+    try {
+      const h = window.YorikoSystemUI?.getStatusBarHeightDp?.();
+      if (h > 0) {
+        document.documentElement.style.setProperty('--native-top-inset', `${h}px`);
+      }
+      window.YorikoSystemUI?.setDarkMode?.(state.theme !== 'light');
+    } catch {
+      // ignore outside native bridge
+    }
   }
   applySidebarState();
   bindEvents();

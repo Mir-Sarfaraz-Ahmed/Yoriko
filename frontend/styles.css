@@ -7478,3 +7478,69 @@ html.theme-transitioning .intro-backdrop {
 .reminder-apk-cta:hover {
   background: var(--accent-hover);
 }
+
+/* === Seamless Android Transparent Status Bar Spacing & Hidden Mobile Scrollbars === */
+html.native-android .topbar,
+html.native-android .mobile-topbar {
+  background: var(--bg);
+  padding-top: calc(var(--native-top-inset, 34px) + 6px);
+  padding-bottom: 10px;
+}
+
+html.native-android .sidebar {
+  padding-top: calc(var(--native-top-inset, 34px) + 16px);
+}
+
+html.native-android .auth-view {
+  padding-top: calc(var(--native-top-inset, 34px) + 16px);
+}
+
+@media (max-width: 767px) {
+  html,
+  body,
+  .main-content,
+  .wallet-strip,
+  .modal,
+  .wallet-modal,
+  #category-list,
+  .category-list {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar,
+  .main-content::-webkit-scrollbar,
+  .wallet-strip::-webkit-scrollbar,
+  .modal::-webkit-scrollbar,
+  .wallet-modal::-webkit-scrollbar,
+  #category-list::-webkit-scrollbar,
+  .category-list::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+}
+
+html.native-android,
+html.native-android body,
+html.native-android .main-content,
+html.native-android .wallet-strip,
+html.native-android .modal,
+html.native-android .wallet-modal,
+html.native-android #category-list {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html.native-android::-webkit-scrollbar,
+html.native-android body::-webkit-scrollbar,
+html.native-android .main-content::-webkit-scrollbar,
+html.native-android .wallet-strip::-webkit-scrollbar,
+html.native-android .modal::-webkit-scrollbar,
+html.native-android .wallet-modal::-webkit-scrollbar,
+html.native-android #category-list::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}

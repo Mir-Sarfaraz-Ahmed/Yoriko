@@ -1,7 +1,6 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { App as CapApp } from '@capacitor/app';
-import { StatusBar, Style } from '@capacitor/status-bar';
 import { isSupabaseConfigured, supabase } from './src/lib/supabase.js';
 import { signIn, signUp, signOut, getSession, onAuthStateChange } from './src/lib/auth.js';
 import {
@@ -442,7 +441,6 @@ function applyThemeAndAccent(themeMode, accentColor) {
   });
 
   syncThemeCardSelection(accent);
-  void syncNativeStatusBar(theme);
   void resyncReminders();
 
   // Immediately re-render Cash Flow & Donut charts so theme/mode changes update live
@@ -5849,20 +5847,7 @@ async function init() {
 
 init();
 
-// === Android Status Bar, Swipe-to-Close Bottom Sheets & Back Button Handling ===
-
-async function syncNativeStatusBar(theme) {
-  if (!isNativePlatform()) return;
-  try {
-    await StatusBar.show();
-    await StatusBar.setOverlaysWebView({ overlay: false });
-    const isLight = theme === 'light';
-    await StatusBar.setBackgroundColor({ color: isLight ? '#F5F5F7' : '#0A0A0C' });
-    await StatusBar.setStyle({ style: isLight ? Style.Light : Style.Dark });
-  } catch {
-    // ignore on platforms without StatusBar support
-  }
-}
+// === Swipe-to-Close Bottom Sheets & Back Button Handling ===
 
 function initMobileSheetSwipeToClose() {
   const modalIds = [

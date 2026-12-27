@@ -11,6 +11,12 @@
       "launchAutoHide": true,
       "launchFadeOutDuration": 250
     },
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover",
+      "hidden": false,
+      "style": "DARK"
+    },
     "LocalNotifications": {
       "smallIcon": "ic_stat_yoriko",
       "iconColor": "#D92B2B"

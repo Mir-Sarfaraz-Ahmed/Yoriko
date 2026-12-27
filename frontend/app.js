@@ -286,7 +286,7 @@ function openModalElement(backdropId, focusTargetId) {
     }
   }
   const isTouchDevice = window.matchMedia?.('(pointer: coarse)').matches;
-  if (!isTouchDevice) {
+  if (!isTouchDevice && backdropId !== 'wallet-modal') {
     requestAnimationFrame(() => {
       const target = focusTargetId ? $(focusTargetId) : backdrop.querySelector('button, input, select');
       target?.focus({ preventScroll: true });
@@ -297,6 +297,9 @@ function openModalElement(backdropId, focusTargetId) {
 function closeModalElement(backdropId) {
   const backdrop = $(backdropId);
   if (!backdrop || backdrop.classList.contains('hidden')) return;
+  if (backdropId === 'wallet-modal') {
+    clearWalletModalKeyboardLift();
+  }
   const active = document.activeElement;
   if (active instanceof HTMLElement && backdrop.contains(active)) {
     active.blur();
@@ -2696,7 +2699,108 @@ async function confirmDeleteTx() {
 }
 
 // Manage Wallets Modal
-function setWalletModalTab(tab, focusInput = false) {
+let walletKbBlurTimer = null;
+let walletKbViewportWasShrunk = false;
+
+function clearWalletModalKeyboardLift() {
+  clearTimeout(walletKbBlurTimer);
+  walletKbBlurTimer = null;
+  walletKbViewportWasShrunk = false;
+  const sheet = document.querySelector('#wallet-modal .modal');
+  if (!sheet) return;
+  sheet.classList.remove('is-keyboard-lifted');
+  sheet.style.removeProperty('--wallet-kb-offset');
+}
+
+function applyWalletModalKeyboardLift() {
+  const modal = $('wallet-modal');
+  const sheet = modal?.querySelector('.modal');
+  if (!modal || !sheet || modal.classList.contains('hidden')) return;
+
+  const isLifted = sheet.classList.contains('is-keyboard-lifted');
+  const rect = sheet.getBoundingClientRect();
+  const currentOffset = isLifted ? (parseFloat(sheet.style.getPropertyValue('--wallet-kb-offset')) || -28) : 0;
+  const restTop = rect.top - currentOffset;
+  const safeTopMargin = 12;
+  const maxLift = Math.max(0, restTop - safeTopMargin);
+
+  let desiredLift = 28;
+  const vv = window.visualViewport;
+  if (vv) {
+    const kbHeight = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    if (kbHeight > 80) {
+      walletKbViewportWasShrunk = true;
+      desiredLift = Math.min(Math.max(28, Math.round(kbHeight * 0.14)), 56);
+    }
+  }
+
+  const finalLift = Math.min(desiredLift, Math.round(maxLift));
+  sheet.style.setProperty('--wallet-kb-offset', `-${finalLift}px`);
+  sheet.classList.add('is-keyboard-lifted');
+}
+
+function initWalletModalKeyboardLift() {
+  const modal = $('wallet-modal');
+  if (!modal || modal.dataset.kbLiftBound === '1') return;
+  modal.dataset.kbLiftBound = '1';
+
+  const FIELD_SELECTOR = 'input:not([type="hidden"]), select, textarea';
+
+  modal.addEventListener('focusin', (e) => {
+    const target = e.target;
+    if (!(target instanceof HTMLElement) || !target.matches(FIELD_SELECTOR)) return;
+    clearTimeout(walletKbBlurTimer);
+    walletKbBlurTimer = null;
+    requestAnimationFrame(() => applyWalletModalKeyboardLift());
+  });
+
+  modal.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const target = e.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (target.matches('input:not([type="hidden"]):not([type="submit"]):not([type="button"])')) {
+      e.preventDefault();
+      target.blur();
+    }
+  });
+
+  modal.addEventListener('focusout', () => {
+    clearTimeout(walletKbBlurTimer);
+    walletKbBlurTimer = setTimeout(() => {
+      const active = document.activeElement;
+      const stillInsideField =
+        active instanceof HTMLElement &&
+        modal.contains(active) &&
+        active.matches(FIELD_SELECTOR);
+      if (!stillInsideField) {
+        clearWalletModalKeyboardLift();
+      }
+    }, 80);
+  });
+
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', () => {
+      if (modal.classList.contains('hidden')) {
+        clearWalletModalKeyboardLift();
+        return;
+      }
+      const vv = window.visualViewport;
+      const kbHeight = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      const sheet = modal.querySelector('.modal');
+      if (!sheet) return;
+      if (kbHeight > 80) {
+        walletKbViewportWasShrunk = true;
+        if (sheet.classList.contains('is-keyboard-lifted')) {
+          applyWalletModalKeyboardLift();
+        }
+      } else if (walletKbViewportWasShrunk) {
+        clearWalletModalKeyboardLift();
+      }
+    });
+  }
+}
+
+function setWalletModalTab(tab) {
   const isForm = tab === 'form';
   const listTab = $('wallet-tab-list');
   const formTab = $('wallet-tab-form');
@@ -2714,23 +2818,25 @@ function setWalletModalTab(tab, focusInput = false) {
     formPanel.classList.toggle('hidden', !isForm);
     triggerViewFade(isForm ? formPanel : listPanel);
   }
-  if (isForm && focusInput) {
-    requestAnimationFrame(() => $('wallet-name')?.focus());
+  if (!isForm) {
+    clearWalletModalKeyboardLift();
   }
 }
 
 function openWalletModal(editWalletId = null, defaultType = 'cash') {
+  clearWalletModalKeyboardLift();
   resetWalletForm(defaultType);
   renderWalletModalList();
   if (editWalletId) {
     startEditWallet(editWalletId);
   } else {
-    setWalletModalTab('form', true);
+    setWalletModalTab('form');
   }
-  openModalElement('wallet-modal', 'wallet-name');
+  openModalElement('wallet-modal');
 }
 
 function closeWalletModal() {
+  clearWalletModalKeyboardLift();
   walletColorPicker?.closePopover();
   resetWalletForm();
   setWalletModalTab('form');
@@ -3090,7 +3196,7 @@ function startEditWallet(id) {
   setWalletFieldAmount('threshold', '');
   closeWalletKeypad();
   selectWalletColor(acc.color || '#34d399');
-  setWalletModalTab('form', true);
+  setWalletModalTab('form');
 }
 
 async function handleWalletSubmit(event) {
@@ -6113,6 +6219,7 @@ async function init() {
   });
 
   initMobileSheetSwipeToClose();
+  initWalletModalKeyboardLift();
   initBackButtonHandling();
   initDailyReminderIntegration();
   initAppUpdater({
@@ -6232,6 +6339,9 @@ function initMobileSheetSwipeToClose() {
         return;
       }
       deltaY = dy;
+      if (backdropId === 'wallet-modal') {
+        clearWalletModalKeyboardLift();
+      }
       sheet.style.transition = 'none';
       sheet.style.transform = `translateY(${dy}px)`;
       const fade = Math.max(0.25, 1 - dy / 420);

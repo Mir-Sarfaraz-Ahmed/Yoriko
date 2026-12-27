@@ -3470,6 +3470,15 @@ tbody tr:last-child td {
   width: min(100%, 520px);
 }
 
+#wallet-modal .modal {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+  will-change: transform, opacity;
+}
+
+#wallet-modal .modal.is-keyboard-lifted {
+  transform: translateY(var(--wallet-kb-offset, -28px));
+}
+
 .sheet-handle {
   display: none;
   width: 38px;

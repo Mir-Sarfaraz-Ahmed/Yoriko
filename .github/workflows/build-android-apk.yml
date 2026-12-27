@@ -21,9 +21,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           rm -rf ./* ./.[!.]* ./..?* 2>/dev/null || true
-          git clone --depth=1 --branch "${GITHUB_REF_NAME:-main}" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git clone --depth=20 --branch "${GITHUB_REF_NAME:-main}" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
           git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --tags --force || true
           git log --oneline -n 1
+
+      - name: Compute version metadata
+        id: meta
+        run: |
+          PKG_VERSION=$(node -p "require('./frontend/package.json').version")
+          BUILD_NUM="${{ github.run_number }}"
+          TAG="v${PKG_VERSION}-b${BUILD_NUM}"
+          RELEASE_TITLE="Yoriko v${PKG_VERSION} (Build ${BUILD_NUM})"
+          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD_NUM" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "title=$RELEASE_TITLE" >> "$GITHUB_OUTPUT"
+          echo "APP_VERSION=$PKG_VERSION" >> "$GITHUB_ENV"
+          echo "APP_BUILD=$BUILD_NUM" >> "$GITHUB_ENV"
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v5
@@ -52,6 +67,8 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          APP_BUILD: ${{ steps.meta.outputs.build }}
         run: |
           npm ci || npm install
           npm run sync:web
@@ -62,7 +79,10 @@ jobs:
 
       - name: Build Debug APK
         working-directory: frontend/android
-        run: ./gradlew assembleDebug --no-daemon
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          APP_BUILD: ${{ steps.meta.outputs.build }}
+        run: ./gradlew assembleDebug --no-daemon -PappVersion="${APP_VERSION}" -PappBuild="${APP_BUILD}"
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
@@ -71,14 +91,49 @@ jobs:
           path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Publish rolling latest yoriko.apk release
+      - name: Generate version.json & publish versioned GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_NUM: ${{ steps.meta.outputs.build }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_TITLE: ${{ steps.meta.outputs.title }}
         run: |
-          cp frontend/android/app/build/outputs/apk/debug/app-debug.apk yoriko.apk
-          if gh release view latest --repo Mir-Sarfaraz-Ahmed/Yoriko >/dev/null 2>&1; then
-            gh release upload latest yoriko.apk --repo Mir-Sarfaraz-Ahmed/Yoriko --clobber
-            gh release edit latest --repo Mir-Sarfaraz-Ahmed/Yoriko --notes "Latest Android build for Yoriko (updated $(date -u +'%Y-%m-%d %H:%M UTC'))."
+          cp frontend/android/app/build/outputs/apk/debug/app-debug.apk ./yoriko.apk
+
+          PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          if [ -n "$PREV_TAG" ]; then
+            RAW_NOTES=$(git log "${PREV_TAG}..HEAD" --pretty=format:"%s" -n 5 || true)
           else
-            gh release create latest yoriko.apk --repo Mir-Sarfaraz-Ahmed/Yoriko --title "Yoriko Latest" --notes "Latest Android build for Yoriko." --latest
+            RAW_NOTES=$(git log -1 --pretty=format:"%s" || true)
           fi
+          if [ -z "$RAW_NOTES" ]; then
+            RAW_NOTES=$(git log -1 --pretty=format:"%s" || echo "Bug fixes and improvements")
+          fi
+
+          RAW_NOTES="$RAW_NOTES" node -e '
+            const fs = require("fs");
+            const notes = (process.env.RAW_NOTES || "")
+              .split(/\r?\n/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .slice(0, 5);
+            const manifest = {
+              version: process.env.VERSION,
+              build: Number(process.env.BUILD_NUM),
+              tag: process.env.TAG,
+              apkUrl: "https://github.com/Mir-Sarfaraz-Ahmed/Yoriko/releases/latest/download/yoriko.apk",
+              notes,
+              publishedAt: new Date().toISOString()
+            };
+            fs.writeFileSync("./version.json", JSON.stringify(manifest, null, 2) + "\n");
+          '
+          cat ./version.json
+
+          gh release create "$TAG" \
+            ./yoriko.apk \
+            ./version.json \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "$RELEASE_TITLE" \
+            --generate-notes \
+            --latest

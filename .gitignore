@@ -1,31 +1,32 @@
-
-# Java compiled files
-*.class
-
-# IDE settings
-.vscode/
-.idea/
-
-# Operating system files
-.DS_Store
-Thumbs.db
-
-# Logs
-*.log
-
 # Environment secrets
 .env
-.env.local
-.env.*.local
-frontend/.env
-frontend/.env.local
-frontend/.env.*.local
+.env.*
+!.env.example
+!frontend/.env.example
 
-backend/target/
+# Internal handoff docs
+PROJECT_HANDOFF.md
 
-# Capacitor / Android build artifacts
+# Dependencies & build artifacts
+node_modules/
 frontend/node_modules/
 frontend/www/
+frontend/dist/
+backend/target/
+*.class
+
+# Android / Capacitor build & signing artifacts
 frontend/android/.gradle/
 frontend/android/app/build/
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
 
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

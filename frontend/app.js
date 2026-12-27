@@ -1192,8 +1192,84 @@ async function syncAndRefresh(manual = false) {
 }
 
 // Effective State (Derived from Dexie.js Local Store)
+const WALLET_ORDER_KEY = 'yoriko_wallet_order';
+let walletOrderSyncWarned = false;
+
+function loadWalletOrderMap() {
+  try {
+    const raw = localStorage.getItem(WALLET_ORDER_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveWalletOrderMap(orderMap) {
+  try {
+    localStorage.setItem(WALLET_ORDER_KEY, JSON.stringify(orderMap));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function sortWallets(wallets) {
+  const orderMap = loadWalletOrderMap();
+  return [...(wallets || [])].sort((a, b) => {
+    const aOrder = Number(orderMap[String(a.id)] ?? a.sort_order ?? 0);
+    const bOrder = Number(orderMap[String(b.id)] ?? b.sort_order ?? 0);
+    if (aOrder !== bOrder) return aOrder - bOrder;
+    const aCreated = String(a.created_at || '');
+    const bCreated = String(b.created_at || '');
+    if (aCreated !== bCreated) return aCreated.localeCompare(bCreated);
+    return String(a.name || '').localeCompare(String(b.name || ''));
+  });
+}
+
+async function persistWalletOrder(orderedAccounts) {
+  const orderMap = {};
+  const updates = orderedAccounts.map((acc, idx) => {
+    orderMap[String(acc.id)] = idx;
+    return { id: acc.id, sort_order: idx };
+  });
+  saveWalletOrderMap(orderMap);
+
+  state.accounts = state.accounts.map((acc) => ({
+    ...acc,
+    sort_order: orderMap[String(acc.id)] ?? acc.sort_order ?? 0
+  }));
+
+  renderAll();
+  renderWalletList();
+
+  // Best-effort remote sync to Supabase public.wallets (ignores missing sort_order column safely)
+  if (!isSupabaseConfigured || !navigator.onLine || walletOrderSyncWarned) return;
+  const userId = getCurrentUserId();
+  if (!userId) return;
+
+  try {
+    for (const u of updates) {
+      const { error } = await supabase
+        .from('wallets')
+        .update({ sort_order: u.sort_order })
+        .eq('id', u.id)
+        .eq('user_id', userId);
+      if (error) {
+        const code = String(error.code || '');
+        const msg = String(error.message || '').toLowerCase();
+        if (code === '42703' || code === 'PGRST204' || msg.includes('sort_order')) {
+          walletOrderSyncWarned = true;
+          return;
+        }
+        return;
+      }
+    }
+  } catch {
+    // Offline or schema mismatch — local order remains persisted safely
+  }
+}
+
 function getEffectiveAccounts() {
-  return state.accounts.map((acc) => ({
+  return sortWallets(state.accounts).map((acc) => ({
     ...acc,
     initialBalance: Number(acc.initial_balance ?? 0),
     currentBalance: calculateWalletBalance(acc, state.transactions)
@@ -2814,8 +2890,18 @@ function renderWalletModalList() {
     return;
   }
 
+  const showGrip = accounts.length >= 2;
   container.innerHTML = accounts.map((acc) => `
-    <div class="wallet-list-item" style="--wallet-accent:${sanitizeColor(acc.color, '#30d158')}">
+    <div class="wallet-list-item" data-wallet-id="${escapeHtml(acc.id)}" style="--wallet-accent:${sanitizeColor(acc.color, '#30d158')}">
+      ${showGrip ? `
+        <button type="button" class="wallet-drag-handle" data-drag-wallet="${escapeHtml(acc.id)}" aria-label="Drag to reorder ${escapeHtml(acc.name)}" title="Drag to reorder">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <circle cx="5.5" cy="3" r="1.3"/><circle cx="10.5" cy="3" r="1.3"/>
+            <circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/>
+            <circle cx="5.5" cy="13" r="1.3"/><circle cx="10.5" cy="13" r="1.3"/>
+          </svg>
+        </button>
+      ` : ''}
       <div class="wallet-list-info">
         <strong>${escapeHtml(acc.name)}</strong>
         <span>${escapeHtml(String(acc.type || 'cash').toUpperCase())} · ${formatCurrency(acc.currentBalance)}</span>
@@ -2826,6 +2912,117 @@ function renderWalletModalList() {
       </div>
     </div>
   `).join('');
+
+  bindWalletDragReorder(container);
+}
+
+function bindWalletDragReorder(container) {
+  if (!container || container.dataset.dragBound === '1') return;
+  container.dataset.dragBound = '1';
+
+  let drag = null;
+  let initialOrderIds = [];
+
+  const getOrderIds = () =>
+    Array.from(container.querySelectorAll('.wallet-list-item[data-wallet-id]')).map((el) => el.dataset.walletId);
+
+  const commitIfChanged = () => {
+    const finalIds = getOrderIds();
+    const changed = finalIds.length === initialOrderIds.length &&
+      finalIds.some((id, idx) => id !== initialOrderIds[idx]);
+    if (!changed) return;
+    const byId = new Map(state.accounts.map((a) => [String(a.id), a]));
+    const ordered = finalIds.map((id) => byId.get(id)).filter(Boolean);
+    if (ordered.length > 0) {
+      void persistWalletOrder(ordered);
+    }
+  };
+
+  container.addEventListener('pointerdown', (e) => {
+    const handle = e.target.closest('.wallet-drag-handle');
+    if (!handle || e.button > 0) return;
+    const item = handle.closest('.wallet-list-item');
+    if (!item) return;
+
+    // Never trigger bottom sheet swipe-to-close while dragging a wallet handle
+    e.stopPropagation();
+    e.preventDefault();
+
+    initialOrderIds = getOrderIds();
+    drag = {
+      pointerId: e.pointerId,
+      item,
+      handle,
+      startY: e.clientY,
+      lastY: e.clientY,
+    };
+    item.classList.add('is-dragging');
+    handle.setPointerCapture?.(e.pointerId);
+    triggerHaptic(8);
+  });
+
+  container.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const y = e.clientY;
+    drag.lastY = y;
+
+    const siblings = Array.from(container.querySelectorAll('.wallet-list-item[data-wallet-id]'))
+      .filter((el) => el !== drag.item);
+    for (const sib of siblings) {
+      const rect = sib.getBoundingClientRect();
+      const mid = rect.top + rect.height / 2;
+      if (y < mid && sib.compareDocumentPosition(drag.item) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        container.insertBefore(drag.item, sib);
+        triggerHaptic(6);
+        break;
+      } else if (y > mid && sib.compareDocumentPosition(drag.item) & Node.DOCUMENT_POSITION_PRECEDING) {
+        container.insertBefore(drag.item, sib.nextSibling);
+        triggerHaptic(6);
+        break;
+      }
+    }
+  });
+
+  const finishDrag = (e) => {
+    if (!drag || (e?.pointerId !== undefined && e.pointerId !== drag.pointerId)) return;
+    drag.item.classList.remove('is-dragging');
+    try {
+      drag.handle.releasePointerCapture?.(drag.pointerId);
+    } catch {
+      // ignore
+    }
+    drag = null;
+    commitIfChanged();
+  };
+
+  container.addEventListener('pointerup', finishDrag);
+  container.addEventListener('pointercancel', finishDrag);
+  container.addEventListener('lostpointercapture', finishDrag);
+
+  // Keyboard ArrowUp / ArrowDown support on grip handle
+  container.addEventListener('keydown', (e) => {
+    const handle = e.target.closest('.wallet-drag-handle');
+    if (!handle) return;
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    const item = handle.closest('.wallet-list-item');
+    if (!item) return;
+    const ids = getOrderIds();
+    const idx = ids.indexOf(item.dataset.walletId);
+    if (idx < 0) return;
+    const nextIdx = e.key === 'ArrowUp' ? idx - 1 : idx + 1;
+    if (nextIdx < 0 || nextIdx >= ids.length) return;
+    const ordered = getEffectiveAccounts();
+    const [moved] = ordered.splice(idx, 1);
+    ordered.splice(nextIdx, 0, moved);
+    triggerHaptic(8);
+    void persistWalletOrder(ordered).then(() => {
+      const nextHandle = container.querySelector(`.wallet-drag-handle[data-drag-wallet="${CSS.escape(String(moved.id))}"]`);
+      nextHandle?.focus();
+    });
+  });
 }
 
 function startEditWallet(id) {
@@ -2878,6 +3075,15 @@ async function handleWalletSubmit(event) {
 
   try {
     const existing = editId ? state.accounts.find((a) => String(a.id) === String(editId)) : null;
+    const orderMap = loadWalletOrderMap();
+    const maxSort = state.accounts.reduce(
+      (max, a) => Math.max(max, Number(orderMap[String(a.id)] ?? a.sort_order ?? 0)),
+      -1
+    );
+    const nextSortOrder = existing
+      ? Number(orderMap[String(existing.id)] ?? existing.sort_order ?? 0)
+      : maxSort + 1;
+
     const saved = await saveLocalAndQueue('wallets', {
       ...(existing || {}),
       id: existing ? existing.id : newId(),
@@ -2890,6 +3096,10 @@ async function handleWalletSubmit(event) {
       is_archived: existing ? Boolean(existing.is_archived) : false,
       deleted_at: null
     });
+    if (!existing && saved?.id) {
+      orderMap[String(saved.id)] = nextSortOrder;
+      saveWalletOrderMap(orderMap);
+    }
 
     showToast(editId ? 'Wallet updated' : 'Wallet created');
     resetWalletForm();
@@ -5913,6 +6123,7 @@ function initMobileSheetSwipeToClose() {
 
     const onStart = (e) => {
       if (window.innerWidth > 767) return;
+      if (e.target.closest('.wallet-drag-handle, .category-drag-handle')) return;
       const touch = e.touches?.[0] || e;
       const onHandle = Boolean(e.target.closest('.sheet-handle, .modal-head, .modal-header'));
       if (!onHandle && sheet.scrollTop > 0) return;

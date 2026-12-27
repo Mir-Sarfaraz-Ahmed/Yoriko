@@ -185,6 +185,7 @@ export async function buildYorikoBackup(userId) {
         color: w.color || '#34d399',
         icon: w.icon || normalizeWalletType(w.type),
         is_archived: Boolean(w.is_archived),
+        sort_order: Number(w.sort_order ?? 0),
         created_at: w.created_at || new Date().toISOString(),
         updated_at: w.updated_at || new Date().toISOString()
       })),

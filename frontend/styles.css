@@ -7559,3 +7559,54 @@ html.native-android #category-list::-webkit-scrollbar {
   background: rgba(220, 38, 38, 0.12);
   color: #b91c1c;
 }
+
+/* === Rearrange Wallets (Touch-Safe Pointer Drag Handle) === */
+.wallet-list-item {
+  position: relative;
+  touch-action: pan-y;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.wallet-list-item.is-dragging {
+  z-index: 10;
+  transform: scale(1.015);
+  border-color: var(--accent-border) !important;
+  background: var(--accent-soft) !important;
+  box-shadow: 0 14px 30px -8px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--accent-border);
+}
+
+.wallet-drag-handle {
+  width: 28px;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 8px;
+  padding: 0;
+  margin-right: 4px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+
+.wallet-drag-handle:hover,
+.wallet-drag-handle:focus-visible {
+  color: var(--accent);
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.wallet-drag-handle:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.wallet-drag-handle:active,
+.wallet-list-item.is-dragging .wallet-drag-handle {
+  cursor: grabbing;
+  color: var(--accent);
+}

@@ -362,13 +362,18 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-function showToast(message) {
+function showToast(message, type = 'success') {
   const toast = $('toast');
   if (!toast) return;
+  const isError = type === 'error';
+  const icon = toast.querySelector('span');
+  if (icon) icon.textContent = isError ? '!' : '✓';
+  toast.classList.toggle('is-error', isError);
+  toast.setAttribute('role', isError ? 'alert' : 'status');
   toast.querySelector('p').textContent = message;
   toast.classList.remove('hidden');
   clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => toast.classList.add('hidden'), 3000);
+  showToast._timer = setTimeout(() => toast.classList.add('hidden'), isError ? 4000 : 3000);
 }
 
 // Theme & Accent Engine (4 Curated Themes: crimson default, emerald, sky, mono)
@@ -1178,7 +1183,10 @@ async function syncAndRefresh(manual = false) {
   if (manual) {
     if (res.ok) showToast('Synced with Yoriko Cloud');
     else if (res.offline) showToast('Offline — changes queued locally.');
-    else if (res.error) showToast(res.error);
+    else if (res.error) {
+      console.error('Yoriko sync failed:', res.error);
+      showToast('Sync failed — tap refresh to retry', 'error');
+    }
   }
   return res;
 }
@@ -3801,7 +3809,7 @@ async function exportTransactionsPdf() {
       if (err?.message && /cancel/i.test(err.message)) {
         return;
       }
-      showToast(`Could not share PDF: ${err?.message || 'Unknown error'}`);
+      showToast(`Could not share PDF: ${err?.message || 'Unknown error'}`, 'error');
       return;
     }
   }

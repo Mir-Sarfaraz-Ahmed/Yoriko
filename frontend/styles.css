@@ -7544,3 +7544,18 @@ html.native-android #category-list::-webkit-scrollbar {
   width: 0;
   height: 0;
 }
+
+/* === Error Toast Semantic Styling === */
+.toast.is-error {
+  border-color: rgba(255, 69, 58, 0.42);
+}
+
+.toast.is-error span {
+  background: rgba(255, 69, 58, 0.18);
+  color: #ff6b6b;
+}
+
+:root[data-theme="light"] .toast.is-error span {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+}

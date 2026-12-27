@@ -282,7 +282,10 @@ export async function pushQueue() {
   for (const job of jobs) {
     const payload = normalizePayload(job.table_name, job.payload || {});
     if (job.table_name === 'wallets') {
-      payload.type = payload.type || 'cash';
+      payload.type = normalizeWalletType(payload.type);
+      if (job.payload?.type !== payload.type && payload.id) {
+        await db.wallets.update(payload.id, { type: payload.type });
+      }
     }
 
     // Preserve FK dependency: skip transaction push if its wallet failed in this pass

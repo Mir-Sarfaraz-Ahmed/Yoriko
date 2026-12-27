@@ -2870,6 +2870,33 @@ function selectWalletColor(color) {
   updateWalletPreview();
 }
 
+function getWalletTypeIconSvg(type) {
+  const t = String(type || 'cash').toLowerCase();
+  if (t === 'bank') {
+    return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 12v5"/><path d="M12 12v5"/><path d="M15 12v5"/><path d="M3 9h18"/>
+    </svg>`;
+  }
+  if (t === 'card') {
+    return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20"/><path d="M6 15h4"/>
+    </svg>`;
+  }
+  if (t === 'upi') {
+    return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7l-2.5 5H13l-1 5"/>
+    </svg>`;
+  }
+  if (t === 'cash') {
+    return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="2" y="6" width="20" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01"/><path d="M18 12h.01"/>
+    </svg>`;
+  }
+  return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M20 7H5a2 2 0 0 1 0-4h13v4"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/><path d="M16 12h5v4h-5a2 2 0 0 1 0-4z"/>
+  </svg>`;
+}
+
 function renderWalletModalList() {
   const container = $('wallet-list');
   const countLabel = $('wallet-count-label');
@@ -2885,27 +2912,56 @@ function renderWalletModalList() {
   }
 
   const showGrip = accounts.length >= 2;
-  container.innerHTML = accounts.map((acc) => `
-    <div class="wallet-list-item" data-wallet-id="${escapeHtml(acc.id)}" style="--wallet-accent:${sanitizeColor(acc.color, '#30d158')}">
-      ${showGrip ? `
-        <button type="button" class="wallet-drag-handle" data-drag-wallet="${escapeHtml(acc.id)}" aria-label="Drag to reorder wallet" title="Drag to reorder">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-            <circle cx="5.5" cy="3" r="1.3"/><circle cx="10.5" cy="3" r="1.3"/>
-            <circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/>
-            <circle cx="5.5" cy="13" r="1.3"/><circle cx="10.5" cy="13" r="1.3"/>
-          </svg>
-        </button>
-      ` : ''}
-      <div class="wallet-list-info">
-        <strong>${escapeHtml(acc.name)}</strong>
-        <span>${escapeHtml(String(acc.type || 'cash').toUpperCase())} · ${formatCurrency(acc.currentBalance)}</span>
+  container.innerHTML = accounts.map((acc, idx) => {
+    const safeColor = sanitizeColor(acc.color, '#30d158');
+    const typeUpper = String(acc.type || 'cash').toUpperCase();
+    const isFirst = idx === 0;
+    const isLast = idx === accounts.length - 1;
+    return `
+      <div class="wallet-list-item" role="listitem" data-wallet-id="${escapeHtml(acc.id)}" style="--wallet-accent:${safeColor}">
+        ${showGrip ? `
+          <button type="button" class="wallet-drag-handle" data-drag-wallet="${escapeHtml(acc.id)}" aria-label="Drag to reorder wallet" title="Drag to reorder">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <circle cx="5.5" cy="3" r="1.25"/><circle cx="10.5" cy="3" r="1.25"/>
+              <circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/>
+              <circle cx="5.5" cy="13" r="1.25"/><circle cx="10.5" cy="13" r="1.25"/>
+            </svg>
+          </button>
+        ` : ''}
+        <span class="wallet-icon-badge" aria-hidden="true">${getWalletTypeIconSvg(acc.type)}</span>
+        <div class="wallet-list-info">
+          <strong class="wallet-row-name">${escapeHtml(acc.name)}</strong>
+          <div class="wallet-row-meta">
+            <span class="wallet-type-pill">${escapeHtml(typeUpper)}</span>
+            <span class="wallet-row-balance">${formatCurrency(acc.currentBalance)}</span>
+          </div>
+        </div>
+        <div class="wallet-list-actions">
+          ${showGrip ? `
+            <button type="button" class="wallet-action-btn" data-move-wallet-up="${escapeHtml(acc.id)}" ${isFirst ? 'disabled' : ''} aria-label="Move ${escapeHtml(acc.name)} up" title="Move up">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
+            </button>
+            <button type="button" class="wallet-action-btn" data-move-wallet-down="${escapeHtml(acc.id)}" ${isLast ? 'disabled' : ''} aria-label="Move ${escapeHtml(acc.name)} down" title="Move down">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          ` : ''}
+          <button type="button" class="wallet-action-btn" data-edit-wallet="${escapeHtml(acc.id)}" aria-label="Edit wallet" title="Edit wallet">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"/>
+              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
+            </svg>
+          </button>
+          <button type="button" class="wallet-action-btn is-danger" data-delete-wallet="${escapeHtml(acc.id)}" aria-label="Delete wallet" title="Delete wallet">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h18"/>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>
+              <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+            </svg>
+          </button>
+        </div>
       </div>
-      <div class="wallet-list-actions">
-        <button type="button" class="profile-action-btn" data-edit-wallet="${escapeHtml(acc.id)}">Edit</button>
-        <button type="button" class="profile-action-btn danger" data-delete-wallet="${escapeHtml(acc.id)}">Delete</button>
-      </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 
   bindWalletDragReorder(container);
 }
@@ -5644,6 +5700,32 @@ function bindEvents() {
   });
 
   $('wallet-list').addEventListener('click', (e) => {
+    const moveUpBtn = e.target.closest('[data-move-wallet-up]');
+    if (moveUpBtn) {
+      const id = moveUpBtn.dataset.moveWalletUp;
+      const ordered = getEffectiveAccounts();
+      const idx = ordered.findIndex((a) => String(a.id) === String(id));
+      if (idx > 0) {
+        const [moved] = ordered.splice(idx, 1);
+        ordered.splice(idx - 1, 0, moved);
+        triggerHaptic(8);
+        void persistWalletOrder(ordered);
+      }
+      return;
+    }
+    const moveDownBtn = e.target.closest('[data-move-wallet-down]');
+    if (moveDownBtn) {
+      const id = moveDownBtn.dataset.moveWalletDown;
+      const ordered = getEffectiveAccounts();
+      const idx = ordered.findIndex((a) => String(a.id) === String(id));
+      if (idx >= 0 && idx < ordered.length - 1) {
+        const [moved] = ordered.splice(idx, 1);
+        ordered.splice(idx + 1, 0, moved);
+        triggerHaptic(8);
+        void persistWalletOrder(ordered);
+      }
+      return;
+    }
     const editBtn = e.target.closest('[data-edit-wallet]');
     if (editBtn) {
       triggerHaptic(8);

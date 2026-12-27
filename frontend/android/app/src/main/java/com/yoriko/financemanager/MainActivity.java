@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity {
     private static final String PREFS_NAME = "yoriko_system_ui";
     private static final String KEY_IS_DARK = "is_dark";
     private boolean currentIsDark = true;
+    private YorikoUpdaterBridge updaterBridge;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -33,6 +34,8 @@ public class MainActivity extends BridgeActivity {
 
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().addJavascriptInterface(new SystemUIBridge(), "YorikoSystemUI");
+            updaterBridge = new YorikoUpdaterBridge(this, getBridge().getWebView());
+            getBridge().getWebView().addJavascriptInterface(updaterBridge, "YorikoUpdater");
         }
 
         ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (v, insets) -> {
@@ -46,6 +49,14 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         applyEdgeToEdgeStatusBar();
         getWindow().getDecorView().post(this::applyEdgeToEdgeStatusBar);
+    }
+
+    @Override
+    public void onDestroy() {
+        if (updaterBridge != null) {
+            updaterBridge.shutdown();
+        }
+        super.onDestroy();
     }
 
     @Override

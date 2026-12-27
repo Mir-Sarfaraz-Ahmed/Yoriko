@@ -7610,3 +7610,179 @@ html.native-android #category-list::-webkit-scrollbar {
   cursor: grabbing;
   color: var(--accent);
 }
+
+/* === In-App Updater (Preferences Row + What's New Bottom Sheet) === */
+.pref-updates-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pref-updates-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pref-check-updates-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.update-version-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+}
+
+.update-header-copy {
+  min-width: 0;
+}
+
+.update-header-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.update-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.update-meta-text {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.update-notes-box {
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+.update-notes-heading {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.update-notes-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--text);
+  max-height: 32vh;
+  overflow-y: auto;
+}
+
+.update-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+}
+
+.update-progress-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.update-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.update-progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 120ms linear;
+}
+
+.update-permission-note {
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+}
+
+.update-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.update-primary-btn {
+  width: 100%;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.update-primary-btn:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.update-primary-btn:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.update-secondary-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.update-skip-btn {
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: 600 13.5px var(--font);
+  cursor: pointer;
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+
+.update-skip-btn:hover {
+  color: var(--text);
+  background: var(--panel2);
+}

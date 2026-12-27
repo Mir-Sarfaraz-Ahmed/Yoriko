@@ -36,6 +36,11 @@ import {
   syncDailyReminderSchedule,
   sendTestReminderNotification
 } from './reminders.js';
+import {
+  initAppUpdater,
+  closeUpdateSheet,
+  cancelUpdateDownloadIfActive
+} from './updater.js';
 
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0';
 export const APP_BUILD = typeof __APP_BUILD__ !== 'undefined' ? Number(__APP_BUILD__) : 1;
@@ -240,7 +245,7 @@ function animateValue(el, start, end, duration = 320, formatter = formatCurrency
 }
 
 function getOpenModalBackdrop() {
-  const ids = ['backup-modal', 'settle-debt-modal', 'debt-modal', 'delete-tx-modal', 'export-confirm-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'];
+  const ids = ['update-modal', 'backup-modal', 'settle-debt-modal', 'debt-modal', 'delete-tx-modal', 'export-confirm-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'];
   for (const id of ids) {
     const el = $(id);
     if (el && !el.classList.contains('hidden')) return el;
@@ -5734,11 +5739,12 @@ function bindEvents() {
   $('cal-next-month')?.addEventListener('click', () => shiftCalendarMonth(1));
 
   // Backdrop click closes any open modal
-  ['backup-modal', 'settle-debt-modal', 'debt-modal', 'delete-tx-modal', 'export-confirm-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'].forEach((id) => {
+  ['update-modal', 'backup-modal', 'settle-debt-modal', 'debt-modal', 'delete-tx-modal', 'export-confirm-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'].forEach((id) => {
     $(id)?.addEventListener('click', (e) => {
       if (e.target === $(id)) {
         if (id === 'delete-tx-modal') closeDeleteTxModal();
         else if (id === 'export-confirm-modal') closeExportConfirmModal();
+        else if (id === 'update-modal') closeUpdateSheet();
         else closeModalElement(id);
       }
     });
@@ -6040,6 +6046,13 @@ async function init() {
   initMobileSheetSwipeToClose();
   initBackButtonHandling();
   initDailyReminderIntegration();
+  initAppUpdater({
+    appVersion: APP_VERSION,
+    appBuild: APP_BUILD,
+    showToast,
+    openModal: () => openModalElement('update-modal'),
+    closeModal: () => closeModalElement('update-modal'),
+  });
 
   window.addEventListener('resize', applySidebarState);
 
@@ -6090,6 +6103,7 @@ init();
 
 function initMobileSheetSwipeToClose() {
   const modalIds = [
+    'update-modal',
     'backup-modal',
     'settle-debt-modal',
     'debt-modal',
@@ -6167,6 +6181,7 @@ function initMobileSheetSwipeToClose() {
         backdrop.style.transition = 'opacity 180ms ease';
         backdrop.style.opacity = '0';
         setTimeout(() => {
+          if (backdropId === 'update-modal') cancelUpdateDownloadIfActive();
           closeModalElement(backdropId);
           sheet.style.transition = '';
           sheet.style.transform = '';
@@ -6198,7 +6213,8 @@ function closeTopmostOverlayForBack() {
   // 2. Open modal / bottom sheet
   const openModal = getOpenModalBackdrop();
   if (openModal) {
-    closeModalElement(openModal.id);
+    if (openModal.id === 'update-modal') closeUpdateSheet();
+    else closeModalElement(openModal.id);
     return true;
   }
   // 3. Open mobile sidebar drawer

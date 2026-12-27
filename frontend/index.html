@@ -1281,6 +1281,25 @@
             </div>
           </div>
 
+          <!-- App Updates Card (Android Native only) -->
+          <div class="reminder-section pref-updates-section hidden" id="pref-updates-card">
+            <span class="form-label" style="margin:0 0 10px;">App Updates</span>
+            <div class="reminder-card pref-updates-card">
+              <div class="pref-updates-row">
+                <div class="reminder-copy">
+                  <div class="pref-updates-title-row">
+                    <strong>Yoriko for Android</strong>
+                    <span id="pref-current-version" class="update-version-pill">v1.0.0</span>
+                  </div>
+                  <span id="pref-update-status">Check GitHub Releases for the latest Android build</span>
+                </div>
+                <button type="button" id="pref-check-updates-btn" class="secondary-button compact-btn pref-check-updates-btn">
+                  Check for Updates
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div class="modal-actions">
             <button type="button" class="secondary-button" id="close-preferences-done">Done</button>
           </div>
@@ -1428,6 +1447,56 @@
           <div class="modal-actions">
             <button type="button" class="secondary-button" id="cancel-backup-import">Close</button>
             <button type="button" class="primary-button" id="backup-import-btn" disabled>Import Data <span>→</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- In-App Update "What's New" Bottom Sheet -->
+  <div class="modal-backdrop hidden" id="update-modal" role="presentation" aria-hidden="true">
+    <section class="modal update-sheet" role="dialog" aria-modal="true" aria-labelledby="update-modal-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div class="update-header-copy">
+          <p class="eyebrow">NEW RELEASE</p>
+          <div class="update-header-title">
+            <h2 id="update-modal-title">Update Available</h2>
+            <span id="update-version-badge" class="update-version-pill">v1.0.1</span>
+          </div>
+        </div>
+        <button type="button" class="icon-button close-button" id="update-modal-close" aria-label="Close update sheet">×</button>
+      </div>
+
+      <div class="update-sheet-body">
+        <p id="update-meta-text" class="update-meta-text"></p>
+
+        <div class="update-notes-box">
+          <div class="update-notes-heading">What’s New</div>
+          <ul id="update-notes-list" class="update-notes-list"></ul>
+        </div>
+
+        <div id="update-progress-wrap" class="update-progress-wrap hidden">
+          <div class="update-progress-labels">
+            <span id="update-progress-bytes">Preparing download…</span>
+            <span id="update-progress-pct">0%</span>
+          </div>
+          <div class="update-progress-track">
+            <div id="update-progress-fill" class="update-progress-fill"></div>
+          </div>
+        </div>
+
+        <div id="update-permission-note" class="update-permission-note hidden">
+          Android requires permission to install updates from Yoriko. Enable <strong>Allow from this source</strong>, then return here to finish installing.
+        </div>
+
+        <div class="update-actions">
+          <button type="button" id="update-primary-btn" class="primary-button update-primary-btn">
+            Download &amp; Install
+          </button>
+          <div class="update-secondary-row">
+            <button type="button" id="update-secondary-btn" class="secondary-button">Later</button>
+            <button type="button" id="update-skip-btn" class="update-skip-btn">Skip this version</button>
           </div>
         </div>
       </div>

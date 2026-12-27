@@ -1100,96 +1100,190 @@
         <div><p class="eyebrow">ACCOUNT SETTINGS</p><h2 id="profileModalTitle">Edit profile</h2></div>
         <button class="icon-button close-button" id="close-profile-modal" aria-label="Close">×</button>
       </div>
+      <div class="backup-tabs profile-tabs" id="profile-tabs" role="tablist" aria-label="Profile and preferences tabs" data-mode="profile">
+        <span class="backup-tab-indicator" aria-hidden="true"></span>
+        <button type="button" class="backup-tab active" id="profile-tab-profile" data-profile-tab="profile" role="tab" aria-selected="true" aria-controls="profile-panel-profile">Profile</button>
+        <button type="button" class="backup-tab" id="profile-tab-preferences" data-profile-tab="preferences" role="tab" aria-selected="false" aria-controls="profile-panel-preferences">Preferences</button>
+      </div>
+
       <form id="profile-form">
-        <div class="profile-preview-row">
-          <div class="profile-avatar-preview" id="profile-avatar-preview" aria-label="Selected avatar preview">U</div>
-          <div class="profile-avatar-actions">
-            <label class="secondary-button compact-btn profile-upload-btn" for="profile-avatar-file">
-              <input type="file" id="profile-avatar-file" accept="image/*" hidden>
-              <span>Upload Photo</span>
-            </label>
-            <button type="button" class="text-button profile-remove-btn hidden" id="profile-avatar-remove">Remove</button>
-            <span class="profile-upload-hint">Auto-cropped 256×256 · Works offline</span>
+        <div class="profile-panel" id="profile-panel-profile" role="tabpanel" aria-labelledby="profile-tab-profile">
+          <div class="profile-preview-row">
+            <div class="profile-avatar-preview" id="profile-avatar-preview" aria-label="Selected avatar preview">U</div>
+            <div class="profile-avatar-actions">
+              <label class="secondary-button compact-btn profile-upload-btn" for="profile-avatar-file">
+                <input type="file" id="profile-avatar-file" accept="image/*" hidden>
+                <span>Upload Photo</span>
+              </label>
+              <button type="button" class="text-button profile-remove-btn hidden" id="profile-avatar-remove">Remove</button>
+              <span class="profile-upload-hint">Auto-cropped 256×256 · Works offline</span>
+            </div>
+          </div>
+
+          <label class="form-label" for="profile-name">Display Name</label>
+          <input class="form-input" id="profile-name" type="text" placeholder="Your display name" maxlength="100" required>
+
+          <div class="profile-avatar-section">
+            <div class="profile-avatar-head">
+              <span class="form-label" style="margin:0;">Avatar</span>
+              <button type="button" class="profile-initials-btn" id="profile-avatar-initials-btn">Use Initials</button>
+            </div>
+            <div class="preset-avatar-grid" id="preset-avatar-grid" role="radiogroup" aria-label="Preset avatars"></div>
+          </div>
+
+          <p class="form-error hidden" id="profile-form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button type="button" class="secondary-button" id="cancel-profile-modal">Cancel</button>
+            <button type="submit" class="primary-button">Save changes <span>→</span></button>
           </div>
         </div>
 
-        <label class="form-label" for="profile-name">Display Name</label>
-        <input class="form-input" id="profile-name" type="text" placeholder="Your display name" maxlength="100" required>
-
-        <div class="profile-avatar-section">
-          <div class="profile-avatar-head">
-            <span class="form-label" style="margin:0;">Avatar</span>
-            <button type="button" class="profile-initials-btn" id="profile-avatar-initials-btn">Use Initials</button>
+        <div class="profile-panel hidden" id="profile-panel-preferences" role="tabpanel" aria-labelledby="profile-tab-preferences">
+          <div class="profile-theme-section" style="margin-top:0;">
+            <span class="form-label" style="margin:0 0 10px;">App Theme</span>
+            <div class="profile-theme-grid" id="profile-theme-grid" role="radiogroup" aria-label="App theme">
+              <button type="button" class="theme-card active" data-theme-choice="crimson" role="radio" aria-checked="true">
+                <span class="theme-card-top">
+                  <span class="theme-card-swatches" aria-hidden="true">
+                    <i style="background:#D92B2B"></i>
+                    <i style="background:#22C55E"></i>
+                    <i style="background:#F97316"></i>
+                  </span>
+                  <span class="theme-card-check" aria-hidden="true">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  </span>
+                </span>
+                <strong>Yoriko Crimson</strong>
+                <span class="theme-card-desc">Signature red</span>
+              </button>
+              <button type="button" class="theme-card" data-theme-choice="emerald" role="radio" aria-checked="false">
+                <span class="theme-card-top">
+                  <span class="theme-card-swatches" aria-hidden="true">
+                    <i style="background:#10B981"></i>
+                    <i style="background:#34D399"></i>
+                    <i style="background:#E06D53"></i>
+                  </span>
+                  <span class="theme-card-check" aria-hidden="true">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  </span>
+                </span>
+                <strong>Matcha Emerald</strong>
+                <span class="theme-card-desc">Calm botanical</span>
+              </button>
+              <button type="button" class="theme-card" data-theme-choice="sky" role="radio" aria-checked="false">
+                <span class="theme-card-top">
+                  <span class="theme-card-swatches" aria-hidden="true">
+                    <i style="background:#3B82F6"></i>
+                    <i style="background:#38BDF8"></i>
+                    <i style="background:#F472B6"></i>
+                  </span>
+                  <span class="theme-card-check" aria-hidden="true">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  </span>
+                </span>
+                <strong>Kyoto Sky</strong>
+                <span class="theme-card-desc">Crisp fintech</span>
+              </button>
+              <button type="button" class="theme-card" data-theme-choice="mono" role="radio" aria-checked="false">
+                <span class="theme-card-top">
+                  <span class="theme-card-swatches" aria-hidden="true">
+                    <i class="swatch-mono-primary"></i>
+                    <i class="swatch-mono-inflow"></i>
+                    <i class="swatch-mono-outflow"></i>
+                  </span>
+                  <span class="theme-card-check" aria-hidden="true">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  </span>
+                </span>
+                <strong>Obsidian Mono</strong>
+                <span class="theme-card-desc">Pure editorial</span>
+              </button>
+            </div>
           </div>
-          <div class="preset-avatar-grid" id="preset-avatar-grid" role="radiogroup" aria-label="Preset avatars"></div>
-        </div>
 
-        <div class="profile-theme-section">
-          <span class="form-label" style="margin:0 0 10px;">App Theme</span>
-          <div class="profile-theme-grid" id="profile-theme-grid" role="radiogroup" aria-label="App theme">
-            <button type="button" class="theme-card active" data-theme-choice="crimson" role="radio" aria-checked="true">
-              <span class="theme-card-top">
-                <span class="theme-card-swatches" aria-hidden="true">
-                  <i style="background:#D92B2B"></i>
-                  <i style="background:#22C55E"></i>
-                  <i style="background:#F97316"></i>
+          <!-- Daily Check-in Reminder Card (Android native controls OR Web callout) -->
+          <div class="reminder-section">
+            <span class="form-label" style="margin:0 0 10px;">Daily Check-in</span>
+
+            <!-- Native Android Card -->
+            <div class="reminder-card hidden" id="reminder-native-card">
+              <div class="reminder-head">
+                <span class="reminder-icon-badge" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                  </svg>
                 </span>
-                <span class="theme-card-check" aria-hidden="true">
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                <div class="reminder-copy">
+                  <strong>Daily Check-in</strong>
+                  <span>A quiet nudge to log today's spends</span>
+                </div>
+                <button type="button" class="yoriko-switch" id="reminder-master-toggle" role="switch" aria-checked="false" aria-label="Toggle daily check-in reminder">
+                  <span class="yoriko-switch-knob"></span>
+                </button>
+              </div>
+
+              <p class="reminder-perm-error hidden" id="reminder-perm-error" role="alert">
+                Notifications are disabled for Yoriko. Enable them in Android Settings to turn on daily reminders.
+              </p>
+
+              <div class="reminder-drawer" id="reminder-drawer" aria-hidden="true">
+                <div class="reminder-drawer-inner">
+                  <div class="reminder-field-label">Reminder time</div>
+                  <div class="reminder-chips" role="group" aria-label="Quick reminder times">
+                    <button type="button" class="reminder-chip" data-reminder-time="20:00">8:00 PM</button>
+                    <button type="button" class="reminder-chip active" data-reminder-time="21:30">9:30 PM</button>
+                    <button type="button" class="reminder-chip" data-reminder-time="22:30">10:30 PM</button>
+                  </div>
+                  <input type="time" class="form-input reminder-time-input" id="reminder-time-input" value="21:30" aria-label="Custom reminder time">
+
+                  <div class="reminder-subrow">
+                    <div class="reminder-copy">
+                      <strong>Skip if I already logged today</strong>
+                      <span>Skips tonight automatically once you add a transaction</span>
+                    </div>
+                    <button type="button" class="yoriko-switch" id="reminder-smart-skip-toggle" role="switch" aria-checked="true" aria-label="Skip reminder if already logged today">
+                      <span class="yoriko-switch-knob"></span>
+                    </button>
+                  </div>
+
+                  <div class="reminder-footer">
+                    <span class="reminder-status" id="reminder-status-text">Reminders are off</span>
+                    <button type="button" class="reminder-test-btn" id="reminder-test-btn">Send test</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Web-Only Android Callout Card -->
+            <div class="reminder-card reminder-web-card" id="reminder-web-card">
+              <div class="reminder-head">
+                <span class="reminder-icon-badge" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="6" y="2" width="12" height="20" rx="3" />
+                    <path d="M10 18h4" />
+                  </svg>
                 </span>
-              </span>
-              <strong>Yoriko Crimson</strong>
-              <span class="theme-card-desc">Signature red</span>
-            </button>
-            <button type="button" class="theme-card" data-theme-choice="emerald" role="radio" aria-checked="false">
-              <span class="theme-card-top">
-                <span class="theme-card-swatches" aria-hidden="true">
-                  <i style="background:#10B981"></i>
-                  <i style="background:#34D399"></i>
-                  <i style="background:#E06D53"></i>
-                </span>
-                <span class="theme-card-check" aria-hidden="true">
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                </span>
-              </span>
-              <strong>Matcha Emerald</strong>
-              <span class="theme-card-desc">Calm botanical</span>
-            </button>
-            <button type="button" class="theme-card" data-theme-choice="sky" role="radio" aria-checked="false">
-              <span class="theme-card-top">
-                <span class="theme-card-swatches" aria-hidden="true">
-                  <i style="background:#3B82F6"></i>
-                  <i style="background:#38BDF8"></i>
-                  <i style="background:#F472B6"></i>
-                </span>
-                <span class="theme-card-check" aria-hidden="true">
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                </span>
-              </span>
-              <strong>Kyoto Sky</strong>
-              <span class="theme-card-desc">Crisp fintech</span>
-            </button>
-            <button type="button" class="theme-card" data-theme-choice="mono" role="radio" aria-checked="false">
-              <span class="theme-card-top">
-                <span class="theme-card-swatches" aria-hidden="true">
-                  <i class="swatch-mono-primary"></i>
-                  <i class="swatch-mono-inflow"></i>
-                  <i class="swatch-mono-outflow"></i>
-                </span>
-                <span class="theme-card-check" aria-hidden="true">
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                </span>
-              </span>
-              <strong>Obsidian Mono</strong>
-              <span class="theme-card-desc">Pure editorial</span>
-            </button>
+                <div class="reminder-copy">
+                  <strong>Available on Android</strong>
+                  <span>Daily Check-in reminders are available in the Yoriko Android app — 100% offline, with smart skip and one-tap logging.</span>
+                </div>
+              </div>
+              <a
+                class="primary-button compact-btn reminder-apk-cta"
+                id="reminder-download-apk"
+                href="https://github.com/Mir-Sarfaraz-Ahmed/Yoriko/releases/latest/download/yoriko.apk"
+                download="yoriko.apk"
+                rel="noopener noreferrer"
+              >
+                Download Android APK
+              </a>
+            </div>
           </div>
-        </div>
 
-        <p class="form-error hidden" id="profile-form-error" role="alert"></p>
-        <div class="modal-actions">
-          <button type="button" class="secondary-button" id="cancel-profile-modal">Cancel</button>
-          <button type="submit" class="primary-button">Save changes <span>→</span></button>
+          <div class="modal-actions">
+            <button type="button" class="secondary-button" id="close-preferences-done">Done</button>
+          </div>
         </div>
       </form>
     </section>

@@ -10,6 +10,10 @@
       "backgroundColor": "#0A0A0C",
       "launchAutoHide": true,
       "launchFadeOutDuration": 250
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_yoriko",
+      "iconColor": "#D92B2B"
     }
   }
 }

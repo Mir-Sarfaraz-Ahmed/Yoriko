@@ -26,6 +26,17 @@ import {
   renderUserAvatar,
   cropImageFileToDataUrl
 } from './src/lib/avatars.js';
+import {
+  isNativeAndroidRemindersSupported,
+  loadReminderSettings,
+  saveReminderSettings,
+  getLocalDateStr,
+  getReminderStatusText,
+  initReminderPlatform,
+  requestReminderPermission,
+  syncDailyReminderSchedule,
+  sendTestReminderNotification
+} from './reminders.js';
 
 const STORAGE_KEYS = {
   theme: 'yoriko_theme',
@@ -432,6 +443,7 @@ function applyThemeAndAccent(themeMode, accentColor) {
 
   syncThemeCardSelection(accent);
   void syncNativeStatusBar(theme);
+  void resyncReminders();
 
   // Immediately re-render Cash Flow & Donut charts so theme/mode changes update live
   const appShell = $('app-shell');
@@ -4407,7 +4419,7 @@ function updateProfileAvatarPreview() {
   });
 }
 
-function openProfileModal() {
+function openProfileModal(defaultTab = 'profile') {
   $('profile-name').value = getDisplayName();
   state.pendingAvatar = state.avatar || '';
   const fileInput = $('profile-avatar-file');
@@ -4416,7 +4428,22 @@ function openProfileModal() {
   renderPresetAvatarGrid();
   updateProfileAvatarPreview();
   syncThemeCardSelection(state.accent);
-  openModalElement('profile-modal', 'profile-name');
+  setProfileTab(defaultTab);
+  renderReminderUI();
+  openModalElement('profile-modal', defaultTab === 'profile' ? 'profile-name' : 'profile-tab-preferences');
+}
+
+function setProfileTab(tab) {
+  const mode = tab === 'preferences' ? 'preferences' : 'profile';
+  const tabs = $('profile-tabs');
+  if (tabs) tabs.dataset.mode = mode;
+  $('profile-tab-profile')?.classList.toggle('active', mode === 'profile');
+  $('profile-tab-preferences')?.classList.toggle('active', mode === 'preferences');
+  $('profile-tab-profile')?.setAttribute('aria-selected', String(mode === 'profile'));
+  $('profile-tab-preferences')?.setAttribute('aria-selected', String(mode === 'preferences'));
+  $('profile-panel-profile')?.classList.toggle('hidden', mode !== 'profile');
+  $('profile-panel-preferences')?.classList.toggle('hidden', mode !== 'preferences');
+  if (mode === 'preferences') renderReminderUI();
 }
 
 function closeProfileModal() {
@@ -4908,6 +4935,12 @@ function bindEvents() {
     setButtonBusy(btn, true, '<span class="btn-spinner" aria-hidden="true"></span> Importing...');
     try {
       const summary = await applyBackupImport(state.pendingBackupImport, userId, mode);
+      const importedReminder = state.pendingBackupImport?.raw?.preferences?.reminder_settings;
+      if (importedReminder && typeof importedReminder === 'object') {
+        saveReminderSettings(importedReminder);
+        renderReminderUI();
+      }
+      void resyncReminders();
       await refreshFromDexie();
       renderAll();
       closeBackupModal();
@@ -5769,6 +5802,7 @@ async function init() {
 
   initMobileSheetSwipeToClose();
   initBackButtonHandling();
+  initDailyReminderIntegration();
 
   window.addEventListener('resize', applySidebarState);
 
@@ -5979,4 +6013,169 @@ function initBackButtonHandling() {
   window.addEventListener('popstate', () => {
     closeTopmostOverlayForBack();
   });
+}
+
+// === Daily Check-in Reminder UI & Scheduler Integration ===
+
+let pendingOpenAddTx = false;
+
+function hasTodayTransaction() {
+  const todayStr = getLocalDateStr();
+  return (state.transactions || []).some((tx) => {
+    if (!tx || tx.deleted_at) return false;
+    const raw = tx.occurred_at || tx.transactionDate || tx.date || '';
+    if (!raw) return false;
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return String(raw).slice(0, 10) === todayStr;
+    return getLocalDateStr(d) === todayStr;
+  });
+}
+
+async function resyncReminders() {
+  const hasToday = hasTodayTransaction();
+  await syncDailyReminderSchedule({ accent: state.accent, hasTodayTx: hasToday });
+  renderReminderUI();
+}
+
+function renderReminderUI() {
+  const isNative = isNativeAndroidRemindersSupported();
+  const nativeCard = $('reminder-native-card');
+  const webCard = $('reminder-web-card');
+  if (nativeCard) nativeCard.classList.toggle('hidden', !isNative);
+  if (webCard) webCard.classList.toggle('hidden', isNative);
+  if (!isNative) return;
+
+  const settings = loadReminderSettings();
+  const master = $('reminder-master-toggle');
+  const drawer = $('reminder-drawer');
+  const timeInput = $('reminder-time-input');
+  const smartSkip = $('reminder-smart-skip-toggle');
+  const statusText = $('reminder-status-text');
+
+  if (master) master.setAttribute('aria-checked', String(settings.reminderEnabled));
+  if (drawer) {
+    drawer.classList.toggle('open', settings.reminderEnabled);
+    drawer.setAttribute('aria-hidden', String(!settings.reminderEnabled));
+  }
+  if (timeInput && timeInput.value !== settings.reminderTime) {
+    timeInput.value = settings.reminderTime;
+  }
+  document.querySelectorAll('.reminder-chip').forEach((chip) => {
+    chip.classList.toggle('active', chip.dataset.reminderTime === settings.reminderTime);
+  });
+  if (smartSkip) smartSkip.setAttribute('aria-checked', String(settings.reminderSmartSkip));
+  if (statusText) {
+    statusText.textContent = getReminderStatusText({
+      settings,
+      hasTodayTx: hasTodayTransaction(),
+    });
+  }
+}
+
+function flushPendingAddTxFromNotification() {
+  if (!pendingOpenAddTx) return;
+  const appShell = $('app-shell');
+  if (!appShell || appShell.classList.contains('hidden')) return;
+  pendingOpenAddTx = false;
+  requestAnimationFrame(() => openTransactionModal());
+}
+
+function initDailyReminderIntegration() {
+  // Profile | Preferences segmented tab switching
+  $('profile-tab-profile')?.addEventListener('click', () => setProfileTab('profile'));
+  $('profile-tab-preferences')?.addEventListener('click', () => setProfileTab('preferences'));
+  $('close-preferences-done')?.addEventListener('click', () => closeProfileModal());
+
+  // Master toggle
+  $('reminder-master-toggle')?.addEventListener('click', async () => {
+    const errEl = $('reminder-perm-error');
+    const settings = loadReminderSettings();
+    const nextEnabled = !settings.reminderEnabled;
+
+    if (nextEnabled) {
+      const granted = await requestReminderPermission();
+      if (!granted) {
+        saveReminderSettings({ reminderEnabled: false });
+        errEl?.classList.remove('hidden');
+        renderReminderUI();
+        return;
+      }
+      errEl?.classList.add('hidden');
+    } else {
+      errEl?.classList.add('hidden');
+    }
+
+    saveReminderSettings({ reminderEnabled: nextEnabled });
+    renderReminderUI();
+    await resyncReminders();
+  });
+
+  // Quick-pick time chips
+  document.querySelectorAll('.reminder-chip').forEach((chip) => {
+    chip.addEventListener('click', async () => {
+      const time = chip.dataset.reminderTime;
+      if (!time) return;
+      saveReminderSettings({ reminderTime: time });
+      renderReminderUI();
+      await resyncReminders();
+    });
+  });
+
+  // Custom time input
+  $('reminder-time-input')?.addEventListener('change', async (e) => {
+    const val = e.target.value;
+    if (!/^\d{2}:\d{2}$/.test(val)) return;
+    saveReminderSettings({ reminderTime: val });
+    renderReminderUI();
+    await resyncReminders();
+  });
+
+  // Smart skip toggle
+  $('reminder-smart-skip-toggle')?.addEventListener('click', async () => {
+    const settings = loadReminderSettings();
+    saveReminderSettings({ reminderSmartSkip: !settings.reminderSmartSkip });
+    renderReminderUI();
+    await resyncReminders();
+  });
+
+  // Send test notification
+  $('reminder-test-btn')?.addEventListener('click', async () => {
+    const res = await sendTestReminderNotification({ accent: state.accent });
+    if (res.ok) {
+      showToast('Test reminder scheduled in 3 seconds');
+    } else if (res.reason === 'denied') {
+      $('reminder-perm-error')?.classList.remove('hidden');
+    }
+  });
+
+  renderReminderUI();
+
+  if (isNativeAndroidRemindersSupported()) {
+    void initReminderPlatform({
+      onOpenAddTransaction: () => {
+        const appShell = $('app-shell');
+        if (appShell && !appShell.classList.contains('hidden')) {
+          openTransactionModal();
+        } else {
+          pendingOpenAddTx = true;
+        }
+      },
+      onSkippedToday: async () => {
+        await resyncReminders();
+      },
+    });
+
+    try {
+      CapApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) {
+          void resyncReminders();
+          flushPendingAddTxFromNotification();
+        }
+      });
+    } catch {
+      // ignore
+    }
+
+    void resyncReminders();
+  }
 }

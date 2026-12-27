@@ -155,10 +155,19 @@ export async function buildYorikoBackup(userId) {
   if (!userId) throw new Error('Sign in before exporting a backup.');
   const local = await loadActiveLocalState(userId);
 
+  let reminderSettings = null;
+  try {
+    const raw = localStorage.getItem('yoriko_reminder_settings');
+    if (raw) reminderSettings = JSON.parse(raw);
+  } catch {
+    reminderSettings = null;
+  }
+
   return {
     app: BACKUP_APP_ID,
     schema_version: BACKUP_SCHEMA_VERSION,
     exported_at: new Date().toISOString(),
+    preferences: reminderSettings ? { reminder_settings: reminderSettings } : undefined,
     data: {
       profile: local.profile
         ? {

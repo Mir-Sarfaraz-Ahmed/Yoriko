@@ -5776,6 +5776,9 @@ function bindEvents() {
 
 async function init() {
   applyThemeAndAccent(state.theme, state.accent);
+  if (isNativePlatform()) {
+    document.documentElement.classList.add('native-android');
+  }
   applySidebarState();
   bindEvents();
 

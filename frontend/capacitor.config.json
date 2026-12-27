@@ -12,10 +12,7 @@
       "launchFadeOutDuration": 250
     },
     "SystemBars": {
-      "insetsHandling": "css",
-      "initialViewportFitValueHint": "cover",
-      "hidden": false,
-      "style": "DEFAULT"
+      "disabled": true
     },
     "LocalNotifications": {
       "smallIcon": "ic_stat_yoriko",

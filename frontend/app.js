@@ -249,6 +249,11 @@ function updateSheetBackdropState() {
 function openModalElement(backdropId, focusTargetId) {
   const backdrop = $(backdropId);
   if (!backdrop) return;
+  if (!getOpenModalBackdrop()) {
+    state.savedScrollY = window.scrollY || window.pageYOffset || 0;
+    const mainEl = document.querySelector('.main-content');
+    state.savedMainScrollTop = mainEl ? mainEl.scrollTop : 0;
+  }
   state.lastFocusedEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   backdrop.classList.remove('hidden');
   updateSheetBackdropState();
@@ -256,7 +261,7 @@ function openModalElement(backdropId, focusTargetId) {
   if (!isTouchDevice) {
     requestAnimationFrame(() => {
       const target = focusTargetId ? $(focusTargetId) : backdrop.querySelector('button, input, select');
-      target?.focus();
+      target?.focus({ preventScroll: true });
     });
   }
 }
@@ -264,12 +269,29 @@ function openModalElement(backdropId, focusTargetId) {
 function closeModalElement(backdropId) {
   const backdrop = $(backdropId);
   if (!backdrop || backdrop.classList.contains('hidden')) return;
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && backdrop.contains(active)) {
+    active.blur();
+  }
   backdrop.classList.add('hidden');
   updateSheetBackdropState();
+  const savedY = typeof state.savedScrollY === 'number' ? state.savedScrollY : null;
+  const savedMainTop = typeof state.savedMainScrollTop === 'number' ? state.savedMainScrollTop : null;
   if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === 'function') {
-    state.lastFocusedEl.focus();
+    try {
+      state.lastFocusedEl.focus({ preventScroll: true });
+    } catch {
+      // ignore if element detached
+    }
   }
   state.lastFocusedEl = null;
+  if (!getOpenModalBackdrop() && savedY !== null) {
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: savedY, behavior: 'auto' });
+      const mainEl = document.querySelector('.main-content');
+      if (mainEl && savedMainTop !== null) mainEl.scrollTop = savedMainTop;
+    });
+  }
 }
 
 function triggerViewFade(el) {
@@ -1976,6 +1998,53 @@ async function persistCategoryOrder(orderedList) {
   }
 }
 
+function animateCategoryFlip(prevPositions, movedId) {
+  const listEl = $('category-list');
+  if (!listEl || !prevPositions || !prevPositions.size) return;
+  const rows = Array.from(listEl.querySelectorAll('.category-row[data-cat-id]'));
+  const toAnimate = [];
+  for (const row of rows) {
+    const id = row.dataset.catId;
+    const prevTop = prevPositions.get(id);
+    if (prevTop === undefined) continue;
+    const nextTop = row.getBoundingClientRect().top;
+    const deltaY = prevTop - nextTop;
+    if (Math.abs(deltaY) < 0.5) continue;
+    row.style.transition = 'none';
+    row.style.transform = `translateY(${deltaY}px)`;
+    toAnimate.push(row);
+  }
+  if (!toAnimate.length) return;
+  // Force reflow so the browser registers the inverted positions
+  void listEl.offsetHeight;
+  requestAnimationFrame(() => {
+    for (const row of toAnimate) {
+      row.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+      row.style.transform = 'translateY(0)';
+      if (movedId && row.dataset.catId === String(movedId)) {
+        row.classList.remove('is-flip-flash');
+        void row.offsetWidth;
+        row.classList.add('is-flip-flash');
+      }
+      const cleanup = () => {
+        row.style.transition = '';
+        row.style.transform = '';
+      };
+      setTimeout(cleanup, 260);
+    }
+  });
+}
+
+function captureCategoryPositions() {
+  const listEl = $('category-list');
+  const map = new Map();
+  if (!listEl) return map;
+  listEl.querySelectorAll('.category-row[data-cat-id]').forEach((row) => {
+    map.set(row.dataset.catId, row.getBoundingClientRect().top);
+  });
+  return map;
+}
+
 function moveCategoryInOrder(categoryId, direction) {
   const sorted = sortCategories(state.categories);
   const movable = sorted.filter((c) => !isOtherCategory(c));
@@ -1984,10 +2053,12 @@ function moveCategoryInOrder(categoryId, direction) {
   if (idx < 0) return;
   const nextIdx = idx + direction;
   if (nextIdx < 0 || nextIdx >= movable.length) return;
+  const prevPositions = captureCategoryPositions();
   const [moved] = movable.splice(idx, 1);
   movable.splice(nextIdx, 0, moved);
   triggerHaptic(8);
   void persistCategoryOrder([...movable, ...pinned]);
+  animateCategoryFlip(prevPositions, categoryId);
 }
 
 function reorderCategoryRelative(draggedId, targetId, placeAfter) {
@@ -1997,6 +2068,7 @@ function reorderCategoryRelative(draggedId, targetId, placeAfter) {
   const pinned = sorted.filter((c) => isOtherCategory(c));
   const fromIdx = movable.findIndex((c) => String(c.id) === String(draggedId));
   if (fromIdx < 0) return;
+  const prevPositions = captureCategoryPositions();
   const [moved] = movable.splice(fromIdx, 1);
   let toIdx = movable.findIndex((c) => String(c.id) === String(targetId));
   if (toIdx < 0) return;
@@ -2004,6 +2076,7 @@ function reorderCategoryRelative(draggedId, targetId, placeAfter) {
   movable.splice(toIdx, 0, moved);
   triggerHaptic(10);
   void persistCategoryOrder([...movable, ...pinned]);
+  animateCategoryFlip(prevPositions, draggedId);
 }
 
 function getCategoriesForType(type) {
@@ -3675,12 +3748,27 @@ function setActiveView(view) {
 
   $('nav-overview-link')?.classList.toggle('active', !isDebts);
   $('nav-debts-btn')?.classList.toggle('active', isDebts);
+  updateMobileDockActive(isDebts ? 'ious' : 'overview');
   const pageTitle = $('pageTitle');
   if (pageTitle) pageTitle.textContent = isDebts ? 'Friends & IOUs' : 'Overview';
 
   if (isDebts) {
     renderDebtsSummaryAndView();
   }
+}
+
+function updateMobileDockActive(tabKey) {
+  const dock = $('mobile-nav-dock');
+  if (!dock) return;
+  dock.querySelectorAll('.mob-nav-tab').forEach((btn) => {
+    const isActive = btn.dataset.mobileNav === tabKey;
+    btn.classList.toggle('active', isActive);
+    if (isActive) {
+      btn.setAttribute('aria-current', 'page');
+    } else {
+      btn.removeAttribute('aria-current');
+    }
+  });
 }
 
 function renderDebtsSummaryAndView() {
@@ -3722,8 +3810,14 @@ function renderDebtsSummaryAndView() {
   const netEl = $('debts-net-balance');
   const netLabel = $('debts-net-label');
 
-  if (recEl) recEl.textContent = formatCurrency(totalReceive);
-  if (payEl) payEl.textContent = formatCurrency(totalPay);
+  if (recEl) {
+    recEl.textContent = formatCurrency(totalReceive);
+    recEl.classList.toggle('is-zero', Math.abs(totalReceive) < 0.01);
+  }
+  if (payEl) {
+    payEl.textContent = formatCurrency(totalPay);
+    payEl.classList.toggle('is-zero', Math.abs(totalPay) < 0.01);
+  }
   if (netEl) netEl.textContent = `${net >= 0 ? '+' : '-'}${formatCurrency(Math.abs(net))}`;
   if (netLabel) {
     netLabel.textContent = net > 0
@@ -3737,8 +3831,14 @@ function renderDebtsSummaryAndView() {
   const ovRec = $('ov-iou-receive');
   const ovPay = $('ov-iou-pay');
   const ovFriends = $('overview-iou-friends');
-  if (ovRec) ovRec.textContent = formatCurrency(totalReceive);
-  if (ovPay) ovPay.textContent = formatCurrency(totalPay);
+  if (ovRec) {
+    ovRec.textContent = formatCurrency(totalReceive);
+    ovRec.closest('.overview-iou-stat')?.classList.toggle('is-zero', Math.abs(totalReceive) < 0.01);
+  }
+  if (ovPay) {
+    ovPay.textContent = formatCurrency(totalPay);
+    ovPay.closest('.overview-iou-stat')?.classList.toggle('is-zero', Math.abs(totalPay) < 0.01);
+  }
   if (ovFriends) {
     const activeByFriend = new Map();
     for (const d of state.debts) {
@@ -4374,6 +4474,7 @@ function toggleSidebar(open) {
   const shouldOpen = open !== undefined ? open : !sidebar.classList.contains('open');
   sidebar.classList.toggle('open', shouldOpen);
   overlay.classList.toggle('hidden', !shouldOpen);
+  $('app-shell')?.classList.toggle('drawer-open', shouldOpen);
   syncSidebarToggleAria(shouldOpen);
   $('mobile-themes-btn')?.classList.toggle('active', shouldOpen);
   updateBodyScrollLock();
@@ -4872,6 +4973,16 @@ function bindEvents() {
     catListEl.addEventListener('pointermove', (e) => {
       if (!ptrDrag || e.pointerId !== ptrDrag.pointerId) return;
       e.preventDefault();
+
+      // Auto-scroll category list when dragging near top/bottom 48px edge
+      const listRect = catListEl.getBoundingClientRect();
+      const edge = 48;
+      if (e.clientY < listRect.top + edge) {
+        catListEl.scrollTop -= Math.ceil(((listRect.top + edge) - e.clientY) / 5);
+      } else if (e.clientY > listRect.bottom - edge) {
+        catListEl.scrollTop += Math.ceil((e.clientY - (listRect.bottom - edge)) / 5);
+      }
+
       const rows = Array.from(catListEl.querySelectorAll('.category-row:not(.is-pinned-last)'));
       rows.forEach((r) => r.classList.remove('drop-before', 'drop-after'));
 
@@ -5524,34 +5635,45 @@ function bindEvents() {
     openDeleteTxModal(delBtn.dataset.deleteTx);
   });
 
-  $('mobile-bottom-nav').addEventListener('click', (e) => {
-    const item = e.target.closest('.mobile-nav-item');
-    if (!item) return;
+  $('mob-nav-add-btn')?.addEventListener('click', () => {
+    triggerHaptic(10);
+    openTransactionModal();
+  });
+
+  $('mobile-nav-dock')?.addEventListener('click', (e) => {
+    const tab = e.target.closest('.mob-nav-tab');
+    if (!tab) return;
     triggerHaptic(8);
-    const action = item.dataset.mobileNav;
+    const action = tab.dataset.mobileNav;
 
-    if (action === 'add') {
-      openTransactionModal();
-      return;
-    }
-    if (action === 'themes') {
-      const isOpen = $('sidebar')?.classList.contains('open');
-      toggleSidebar(!isOpen);
+    if (action === 'ious') {
+      setActiveView('debts');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
-    document.querySelectorAll('.mobile-nav-item').forEach((el) => el.classList.remove('active'));
-    item.classList.add('active');
+    if (action === 'wallets') {
+      updateMobileDockActive('wallets');
+      openWalletModal();
+      return;
+    }
 
+    if (action === 'history') {
+      setActiveView('overview');
+      updateMobileDockActive('history');
+      const target = $('transactions');
+      if (target) {
+        requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      }
+      return;
+    }
+
+    // overview
+    const alreadyOverview = state.activeView === 'overview';
     setActiveView('overview');
-    const targetMap = {
-      overview: 'overview',
-      wallets: 'wallets',
-      history: 'transactions'
-    };
-    const target = $(targetMap[action]);
-    if (target) {
-      requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    updateMobileDockActive('overview');
+    if (alreadyOverview) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   });
 

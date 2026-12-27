@@ -576,26 +576,63 @@
       </section>
     </main>
 
-    <!-- Floating Frosted Glass Dock (< 768px) -->
-    <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile navigation">
-      <button type="button" class="mobile-nav-item active" data-mobile-nav="overview">
-        <span class="mobile-nav-icon">▦</span>
-        <span>Overview</span>
+    <!-- Floating Frosted Glass Elevated Center Crest Dock (< 768px) -->
+    <nav class="mobile-nav-dock" id="mobile-nav-dock" aria-label="Mobile navigation">
+      <button type="button" class="mob-nav-tab active" id="mob-nav-overview" data-mobile-nav="overview" aria-current="page">
+        <span class="mob-nav-icon" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7.5" height="7.5" rx="2"/>
+            <rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/>
+            <rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/>
+            <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>
+          </svg>
+        </span>
+        <span class="mob-nav-label">Overview</span>
+        <span class="mob-nav-dot" aria-hidden="true"></span>
       </button>
-      <button type="button" class="mobile-nav-item" data-mobile-nav="wallets">
-        <span class="mobile-nav-icon">◫</span>
-        <span>Wallets</span>
+
+      <button type="button" class="mob-nav-tab" id="mob-nav-wallets" data-mobile-nav="wallets">
+        <span class="mob-nav-icon" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2.5" y="5" width="19" height="14" rx="3"/>
+            <path d="M2.5 10h19"/>
+            <circle cx="16.5" cy="14.2" r="1" fill="currentColor" stroke="none"/>
+          </svg>
+        </span>
+        <span class="mob-nav-label">Wallets</span>
+        <span class="mob-nav-dot" aria-hidden="true"></span>
       </button>
-      <button type="button" class="mobile-nav-item mobile-nav-add" data-mobile-nav="add" id="mobile-add-btn" aria-label="Add transaction">
-        <span class="mobile-nav-plus">＋</span>
+
+      <button type="button" class="mob-nav-crest-btn" id="mob-nav-add-btn" data-mobile-nav="add" aria-label="Add transaction">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"/>
+          <line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
       </button>
-      <button type="button" class="mobile-nav-item" data-mobile-nav="history">
-        <span class="mobile-nav-icon">↕</span>
-        <span>History</span>
+
+      <button type="button" class="mob-nav-tab" id="mob-nav-history" data-mobile-nav="history">
+        <span class="mob-nav-icon" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 4h16v16l-2.5-1.5L15 20l-3-1.5L9 20l-2.5-1.5L4 20V4z"/>
+            <line x1="8" y1="9" x2="16" y2="9"/>
+            <line x1="8" y1="13" x2="13" y2="13"/>
+          </svg>
+        </span>
+        <span class="mob-nav-label">History</span>
+        <span class="mob-nav-dot" aria-hidden="true"></span>
       </button>
-      <button type="button" class="mobile-nav-item" data-mobile-nav="themes" id="mobile-themes-btn">
-        <span class="mobile-nav-icon">◐</span>
-        <span>Themes</span>
+
+      <button type="button" class="mob-nav-tab" id="mob-nav-ious" data-mobile-nav="ious">
+        <span class="mob-nav-icon" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="3.5"/>
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a3.5 3.5 0 0 1 0 6.74"/>
+          </svg>
+        </span>
+        <span class="mob-nav-label">IOUs</span>
+        <span class="mob-nav-dot" aria-hidden="true"></span>
       </button>
     </nav>
   </div>

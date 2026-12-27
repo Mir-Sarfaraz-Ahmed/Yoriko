@@ -16,29 +16,15 @@ jobs:
       contents: write
 
     steps:
-      - name: Checkout repository (SHA-256 compatible)
+      - name: Checkout repository (SHA-256 compatible, full history)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           rm -rf ./* ./.[!.]* ./..?* 2>/dev/null || true
-          git clone --depth=20 --branch "${GITHUB_REF_NAME:-main}" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git clone --branch "${GITHUB_REF_NAME:-main}" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
           git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
           git fetch --tags --force || true
           git log --oneline -n 1
-
-      - name: Compute version metadata
-        id: meta
-        run: |
-          PKG_VERSION=$(node -p "require('./frontend/package.json').version")
-          BUILD_NUM="${{ github.run_number }}"
-          TAG="v${PKG_VERSION}-b${BUILD_NUM}"
-          RELEASE_TITLE="Yoriko v${PKG_VERSION} (Build ${BUILD_NUM})"
-          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
-          echo "build=$BUILD_NUM" >> "$GITHUB_OUTPUT"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "title=$RELEASE_TITLE" >> "$GITHUB_OUTPUT"
-          echo "APP_VERSION=$PKG_VERSION" >> "$GITHUB_ENV"
-          echo "APP_BUILD=$BUILD_NUM" >> "$GITHUB_ENV"
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v5
@@ -46,6 +32,121 @@ jobs:
           node-version: "24"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
+
+      - name: Compute SemVer release metadata
+        id: meta
+        env:
+          BUILD_NUM: ${{ github.run_number }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const { execSync } = require("child_process");
+
+            function git(cmd) {
+              try {
+                return execSync(cmd, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+              } catch {
+                return "";
+              }
+            }
+
+            function parseTag(tag) {
+              const m = String(tag || "").trim().match(/^v(\d+)\.(\d+)\.(\d+)(?:-b(\d+))?$/);
+              if (!m) return null;
+              return {
+                tag: m[0],
+                major: Number(m[1]),
+                minor: Number(m[2]),
+                patch: Number(m[3]),
+                build: m[4] ? Number(m[4]) : null,
+              };
+            }
+
+            const pkgVersion = JSON.parse(fs.readFileSync("./frontend/package.json", "utf8")).version || "1.0.0";
+            const rawTags = git("git tag --list \"v[0-9]*\" --sort=-v:refname")
+              .split(/\r?\n/)
+              .map((t) => t.trim())
+              .filter(Boolean);
+
+            const existingTags = new Set(git("git tag --list").split(/\r?\n/).map((t) => t.trim()).filter(Boolean));
+            const parsedTags = rawTags.map(parseTag).filter(Boolean).sort((a, b) => {
+              if (b.major !== a.major) return b.major - a.major;
+              if (b.minor !== a.minor) return b.minor - a.minor;
+              if (b.patch !== a.patch) return b.patch - a.patch;
+              if ((a.build === null) !== (b.build === null)) return a.build === null ? -1 : 1;
+              return (b.build || 0) - (a.build || 0);
+            });
+
+            const latest = parsedTags[0] || null;
+            const prevTag = latest ? latest.tag : "";
+            let [major, minor, patch] = latest
+              ? [latest.major, latest.minor, latest.patch]
+              : pkgVersion.split(".").map((n) => Number(n) || 0);
+
+            const sep = "<<<YORIKO_COMMIT_SEP>>>";
+            let logText = prevTag
+              ? git(`git log ${prevTag}..HEAD --format=%s%n%b%n${sep}`)
+              : "";
+            if (!logText.trim()) {
+              logText = git(`git log -1 --format=%s%n%b%n${sep}`);
+            }
+
+            const commits = logText
+              .split(sep)
+              .map((c) => c.trim())
+              .filter(Boolean);
+
+            let bumpRank = 1; // 1=patch, 2=minor, 3=major
+            for (const msg of commits) {
+              const subject = msg.split(/\r?\n/)[0].trim();
+              if (/^[a-z]+(\([^)]+\))?!:/i.test(subject) || /BREAKING CHANGE:/i.test(msg) || /\[major\]/i.test(msg)) {
+                bumpRank = 3;
+                break;
+              }
+              if (/^feat(\([^)]+\))?:/i.test(subject) || /\[minor\]/i.test(msg)) {
+                bumpRank = Math.max(bumpRank, 2);
+              }
+            }
+
+            if (bumpRank === 3) {
+              major += 1;
+              minor = 0;
+              patch = 0;
+            } else if (bumpRank === 2) {
+              minor += 1;
+              patch = 0;
+            } else {
+              patch += 1;
+            }
+
+            let nextVersion = `${major}.${minor}.${patch}`;
+            while (existingTags.has(`v${nextVersion}`)) {
+              patch += 1;
+              nextVersion = `${major}.${minor}.${patch}`;
+            }
+
+            const buildNum = process.env.BUILD_NUM || "1";
+            const tag = `v${nextVersion}`;
+            const title = `Yoriko v${nextVersion}`;
+            const bumpName = bumpRank === 3 ? "major" : bumpRank === 2 ? "minor" : "patch";
+
+            console.log(`Base tag: ${prevTag || "(none -> package.json)"} | Commits analyzed: ${commits.length} | Bump: ${bumpName}`);
+            console.log(`Next release: ${title} (tag=${tag}, build=${buildNum})`);
+
+            const out = process.env.GITHUB_OUTPUT;
+            const envFile = process.env.GITHUB_ENV;
+            if (out) {
+              fs.appendFileSync(out, `version=${nextVersion}\n`);
+              fs.appendFileSync(out, `build=${buildNum}\n`);
+              fs.appendFileSync(out, `tag=${tag}\n`);
+              fs.appendFileSync(out, `title=${title}\n`);
+              fs.appendFileSync(out, `prev_tag=${prevTag}\n`);
+            }
+            if (envFile) {
+              fs.appendFileSync(envFile, `APP_VERSION=${nextVersion}\n`);
+              fs.appendFileSync(envFile, `APP_BUILD=${buildNum}\n`);
+            }
+          '
 
       - name: Setup Java 21 (Temurin)
         uses: actions/setup-java@v5
@@ -98,10 +199,10 @@ jobs:
           BUILD_NUM: ${{ steps.meta.outputs.build }}
           TAG: ${{ steps.meta.outputs.tag }}
           RELEASE_TITLE: ${{ steps.meta.outputs.title }}
+          PREV_TAG: ${{ steps.meta.outputs.prev_tag }}
         run: |
           cp frontend/android/app/build/outputs/apk/debug/app-debug.apk ./yoriko.apk
 
-          PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
           if [ -n "$PREV_TAG" ]; then
             RAW_NOTES=$(git log "${PREV_TAG}..HEAD" --pretty=format:"%s" -n 5 || true)
           else

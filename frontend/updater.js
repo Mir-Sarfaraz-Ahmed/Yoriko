@@ -146,13 +146,13 @@ export function openUpdateSheet(manifest) {
   const bytesEl = document.getElementById('update-progress-bytes');
 
   if (badge) {
-    badge.textContent = `v${manifest.version} · Build ${manifest.build}`;
+    badge.textContent = `Yoriko v${manifest.version}`;
   }
   if (meta) {
     const published = formatShortDate(manifest.publishedAt);
     meta.textContent = published
-      ? `Current: v${currentVersion} (Build ${currentBuild}) · Released ${published}`
-      : `Current: v${currentVersion} (Build ${currentBuild})`;
+      ? `Current: v${currentVersion} · Released ${published}`
+      : `Current: v${currentVersion}`;
   }
   if (list) {
     list.innerHTML = '';

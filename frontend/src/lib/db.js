@@ -12,6 +12,16 @@ db.version(1).stores({
   sync_meta: 'key'
 });
 
+db.version(2).stores({
+  profiles: 'id, updated_at',
+  wallets: 'id, user_id, type, is_archived, sort_order, updated_at, deleted_at',
+  categories: 'id, user_id, type, updated_at, deleted_at',
+  transactions: 'id, user_id, wallet_id, to_wallet_id, category_id, type, occurred_at, updated_at, deleted_at',
+  debts: 'id, user_id, direction, is_settled, due_date, updated_at, deleted_at',
+  sync_queue: '++local_seq, id, table_name, op, created_at, attempts',
+  sync_meta: 'key'
+});
+
 export const SYNC_TABLES = ['profiles', 'wallets', 'categories', 'transactions', 'debts'];
 
 export async function clearLocalDatabase() {

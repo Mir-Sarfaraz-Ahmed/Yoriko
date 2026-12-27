@@ -344,6 +344,7 @@ export async function parseAndNormalizeBackup(rawInput, userId, existingState = 
         color: sanitizeColor(w.color, DEFAULT_COLORS[i % DEFAULT_COLORS.length]),
         icon: w.icon ? String(w.icon).slice(0, 16) : type,
         is_archived: Boolean(w.is_archived),
+        sort_order: Number.isFinite(Number(w.sort_order)) ? Math.trunc(Number(w.sort_order)) : i,
         created_at: toIsoTimestamp(w.created_at, now),
         updated_at: now,
         deleted_at: null
@@ -528,6 +529,9 @@ export async function parseAndNormalizeBackup(rawInput, userId, existingState = 
       color: sanitizeColor(a.color, DEFAULT_COLORS[i % DEFAULT_COLORS.length]),
       icon: a.icon && String(a.icon).length <= 16 ? String(a.icon) : type,
       is_archived: false,
+      sort_order: Number.isFinite(Number(a.sort_order ?? a.sortOrder))
+        ? Math.trunc(Number(a.sort_order ?? a.sortOrder))
+        : i,
       created_at: toIsoTimestamp(a.createdAt || a.created_at, now),
       updated_at: now,
       deleted_at: null

@@ -27,6 +27,7 @@ const VALID_WALLET_TYPES = new Set(['cash', 'bank', 'upi', 'card']);
 
 let isSyncing = false;
 let pendingResync = false;
+let remoteSupportsWalletSortOrder = true;
 let syncState = {
   status: navigator.onLine ? 'synced' : 'offline',
   pendingCount: 0,
@@ -121,6 +122,7 @@ function normalizePayload(tableName, record) {
       };
     case 'wallets': {
       const normalizedType = normalizeWalletType(record.type);
+      const sortOrderNum = Number(record.sort_order);
       return {
         id: baseId,
         user_id: record.user_id,
@@ -131,6 +133,7 @@ function normalizePayload(tableName, record) {
         color: record.color || '#34d399',
         icon: record.icon || normalizedType || 'cash',
         is_archived: Boolean(record.is_archived),
+        sort_order: Number.isFinite(sortOrderNum) ? Math.trunc(sortOrderNum) : 0,
         created_at: createdAt,
         updated_at: updatedAt,
         deleted_at: record.deleted_at || null
@@ -239,6 +242,63 @@ export async function saveLocalAndQueue(tableName, record, options = {}) {
   return payload;
 }
 
+export async function persistWalletOrderDexie(orderedWallets, userId = null) {
+  const now = nowIso();
+  const updatedRecords = [];
+
+  await db.transaction('rw', db.wallets, db.sync_queue, async () => {
+    for (let idx = 0; idx < orderedWallets.length; idx += 1) {
+      const w = orderedWallets[idx];
+      if (!w?.id) continue;
+      const existing = await db.wallets.get(w.id);
+      const base = existing || w;
+      const payload = normalizePayload('wallets', {
+        ...base,
+        user_id: base.user_id || userId,
+        sort_order: idx,
+        updated_at: now
+      });
+
+      await db.wallets.put(payload);
+      updatedRecords.push(payload);
+
+      const queued = await db.sync_queue
+        .where('id')
+        .equals(payload.id)
+        .filter((job) => job.table_name === 'wallets')
+        .first();
+
+      if (queued) {
+        await db.sync_queue.update(queued.local_seq, {
+          payload,
+          op: 'upsert',
+          attempts: 0,
+          last_error: null
+        });
+      } else {
+        await db.sync_queue.add({
+          id: payload.id,
+          table_name: 'wallets',
+          op: 'upsert',
+          payload,
+          created_at: now,
+          attempts: 0,
+          last_error: null
+        });
+      }
+    }
+  });
+
+  const pendingCount = await refreshPendingCount();
+  if (!navigator.onLine) {
+    emitSyncState({ status: 'offline', pendingCount });
+  } else {
+    void syncAll(userId);
+  }
+
+  return updatedRecords;
+}
+
 export async function softDeleteAndQueue(tableName, id, userId = null, options = {}) {
   const existing = await db.table(tableName).get(id);
   if (!existing) return null;
@@ -298,9 +358,27 @@ export async function pushQueue() {
     }
 
     try {
-      const { error } = await supabase
+      let upsertPayload = payload;
+      if (job.table_name === 'wallets' && !remoteSupportsWalletSortOrder) {
+        const { sort_order, ...rest } = payload;
+        upsertPayload = rest;
+      }
+
+      let { error } = await supabase
         .from(job.table_name)
-        .upsert(payload, { onConflict: 'id' });
+        .upsert(upsertPayload, { onConflict: 'id' });
+
+      if (error && job.table_name === 'wallets' && 'sort_order' in upsertPayload) {
+        const code = String(error.code || '');
+        const msg = String(error.message || '').toLowerCase();
+        if (code === '42703' || code === 'PGRST204' || msg.includes('sort_order')) {
+          remoteSupportsWalletSortOrder = false;
+          const { sort_order, ...rest } = upsertPayload;
+          ({ error } = await supabase
+            .from(job.table_name)
+            .upsert(rest, { onConflict: 'id' }));
+        }
+      }
 
       if (error) throw error;
 
@@ -379,6 +457,19 @@ export async function pullDeltas(userId) {
         const rowsToApply = data.filter((row) => !pendingIds.has(row.id));
 
         if (rowsToApply.length > 0) {
+          if (tableName === 'wallets') {
+            const existingRows = await db.wallets.bulkGet(rowsToApply.map((r) => r.id));
+            for (let i = 0; i < rowsToApply.length; i += 1) {
+              const incoming = rowsToApply[i];
+              if (incoming.sort_order === undefined || incoming.sort_order === null) {
+                const prev = existingRows[i];
+                const fallbackOrder = prev && Number.isFinite(Number(prev.sort_order))
+                  ? Number(prev.sort_order)
+                  : 0;
+                rowsToApply[i] = { ...incoming, sort_order: fallbackOrder };
+              }
+            }
+          }
           await db.table(tableName).bulkPut(rowsToApply);
           totalPulled += rowsToApply.length;
         }
@@ -537,7 +628,15 @@ export async function loadActiveLocalState(userId) {
 
   return {
     profile: profile || null,
-    wallets: active(wallets).sort((a, b) => (a.created_at || '').localeCompare(b.created_at || '')),
+    wallets: active(wallets).sort((a, b) => {
+      const aOrder = Number(a.sort_order ?? 0);
+      const bOrder = Number(b.sort_order ?? 0);
+      if (aOrder !== bOrder) return aOrder - bOrder;
+      const aCreated = a.created_at || '';
+      const bCreated = b.created_at || '';
+      if (aCreated !== bCreated) return aCreated.localeCompare(bCreated);
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    }),
     categories: active(categories).sort((a, b) => (a.name || '').localeCompare(b.name || '')),
     transactions: active(transactions).sort((a, b) => {
       const da = a.occurred_at || a.created_at || '';

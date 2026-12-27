@@ -7,6 +7,7 @@ import {
   newId,
   saveLocalAndQueue,
   softDeleteAndQueue,
+  persistWalletOrderDexie,
   syncAll,
   onSyncStatusChange,
   calculateWalletBalance,
@@ -1221,10 +1222,9 @@ function saveWalletOrderMap(orderMap) {
 }
 
 function sortWallets(wallets) {
-  const orderMap = loadWalletOrderMap();
   return [...(wallets || [])].sort((a, b) => {
-    const aOrder = Number(orderMap[String(a.id)] ?? a.sort_order ?? 0);
-    const bOrder = Number(orderMap[String(b.id)] ?? b.sort_order ?? 0);
+    const aOrder = Number(a.sort_order ?? 0);
+    const bOrder = Number(b.sort_order ?? 0);
     if (aOrder !== bOrder) return aOrder - bOrder;
     const aCreated = String(a.created_at || '');
     const bCreated = String(b.created_at || '');
@@ -1234,45 +1234,31 @@ function sortWallets(wallets) {
 }
 
 async function persistWalletOrder(orderedAccounts) {
+  const now = new Date().toISOString();
   const orderMap = {};
-  const updates = orderedAccounts.map((acc, idx) => {
+  orderedAccounts.forEach((acc, idx) => {
     orderMap[String(acc.id)] = idx;
-    return { id: acc.id, sort_order: idx };
   });
   saveWalletOrderMap(orderMap);
 
-  state.accounts = state.accounts.map((acc) => ({
-    ...acc,
-    sort_order: orderMap[String(acc.id)] ?? acc.sort_order ?? 0
-  }));
+  state.accounts = state.accounts.map((acc) => {
+    const nextOrder = orderMap[String(acc.id)];
+    if (nextOrder === undefined) return acc;
+    return {
+      ...acc,
+      sort_order: nextOrder,
+      updated_at: now
+    };
+  });
 
   renderAll();
-  renderWalletList();
+  renderWalletModalList();
 
-  // Best-effort remote sync to Supabase public.wallets (ignores missing sort_order column safely)
-  if (!isSupabaseConfigured || !navigator.onLine || walletOrderSyncWarned) return;
   const userId = getCurrentUserId();
-  if (!userId) return;
-
   try {
-    for (const u of updates) {
-      const { error } = await supabase
-        .from('wallets')
-        .update({ sort_order: u.sort_order })
-        .eq('id', u.id)
-        .eq('user_id', userId);
-      if (error) {
-        const code = String(error.code || '');
-        const msg = String(error.message || '').toLowerCase();
-        if (code === '42703' || code === 'PGRST204' || msg.includes('sort_order')) {
-          walletOrderSyncWarned = true;
-          return;
-        }
-        return;
-      }
-    }
-  } catch {
-    // Offline or schema mismatch — local order remains persisted safely
+    await persistWalletOrderDexie(orderedAccounts, userId);
+  } catch (err) {
+    console.error('[Wallets] Failed to persist wallet order:', err);
   }
 }
 
@@ -2902,7 +2888,7 @@ function renderWalletModalList() {
   container.innerHTML = accounts.map((acc) => `
     <div class="wallet-list-item" data-wallet-id="${escapeHtml(acc.id)}" style="--wallet-accent:${sanitizeColor(acc.color, '#30d158')}">
       ${showGrip ? `
-        <button type="button" class="wallet-drag-handle" data-drag-wallet="${escapeHtml(acc.id)}" aria-label="Drag to reorder ${escapeHtml(acc.name)}" title="Drag to reorder">
+        <button type="button" class="wallet-drag-handle" data-drag-wallet="${escapeHtml(acc.id)}" aria-label="Drag to reorder wallet" title="Drag to reorder">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <circle cx="5.5" cy="3" r="1.3"/><circle cx="10.5" cy="3" r="1.3"/>
             <circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/>
@@ -3083,13 +3069,12 @@ async function handleWalletSubmit(event) {
 
   try {
     const existing = editId ? state.accounts.find((a) => String(a.id) === String(editId)) : null;
-    const orderMap = loadWalletOrderMap();
     const maxSort = state.accounts.reduce(
-      (max, a) => Math.max(max, Number(orderMap[String(a.id)] ?? a.sort_order ?? 0)),
+      (max, a) => Math.max(max, Number(a.sort_order ?? 0)),
       -1
     );
     const nextSortOrder = existing
-      ? Number(orderMap[String(existing.id)] ?? existing.sort_order ?? 0)
+      ? Number(existing.sort_order ?? 0)
       : maxSort + 1;
 
     const saved = await saveLocalAndQueue('wallets', {
@@ -3102,9 +3087,11 @@ async function handleWalletSubmit(event) {
       icon: type || 'cash',
       initial_balance: initialBalance,
       is_archived: existing ? Boolean(existing.is_archived) : false,
+      sort_order: nextSortOrder,
       deleted_at: null
     });
     if (!existing && saved?.id) {
+      const orderMap = loadWalletOrderMap();
       orderMap[String(saved.id)] = nextSortOrder;
       saveWalletOrderMap(orderMap);
     }

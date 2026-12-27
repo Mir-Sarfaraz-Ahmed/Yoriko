@@ -1,5 +1,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { App as CapApp } from '@capacitor/app';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import { isSupabaseConfigured, supabase } from './src/lib/supabase.js';
 import { signIn, signUp, signOut, getSession, onAuthStateChange } from './src/lib/auth.js';
 import {
@@ -257,6 +259,13 @@ function openModalElement(backdropId, focusTargetId) {
   state.lastFocusedEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   backdrop.classList.remove('hidden');
   updateSheetBackdropState();
+  if (!isNativePlatform()) {
+    try {
+      window.history.pushState({ yorikoOverlay: backdropId }, '');
+    } catch {
+      // ignore history errors
+    }
+  }
   const isTouchDevice = window.matchMedia?.('(pointer: coarse)').matches;
   if (!isTouchDevice) {
     requestAnimationFrame(() => {
@@ -422,6 +431,7 @@ function applyThemeAndAccent(themeMode, accentColor) {
   });
 
   syncThemeCardSelection(accent);
+  void syncNativeStatusBar(theme);
 
   // Immediately re-render Cash Flow & Donut charts so theme/mode changes update live
   const appShell = $('app-shell');
@@ -5739,12 +5749,26 @@ async function init() {
   bindEvents();
 
   onSyncStatusChange((info) => {
+    const prevPending = state.pendingCount || 0;
+    const prevStatus = state.syncStatus;
     state.syncStatus = info.status;
     state.isSyncing = info.status === 'syncing';
     state.pendingCount = info.pendingCount || 0;
     state.syncError = info.lastError || null;
     updateSyncBadge();
+    if (
+      (info.status === 'synced' && (prevStatus === 'syncing' || prevPending > 0 || state.pendingTxIds?.size > 0)) ||
+      (info.pendingCount === 0 && prevPending > 0)
+    ) {
+      void refreshFromDexie().then(() => {
+        updateSyncBadge();
+        renderAll();
+      });
+    }
   });
+
+  initMobileSheetSwipeToClose();
+  initBackButtonHandling();
 
   window.addEventListener('resize', applySidebarState);
 
@@ -5790,3 +5814,169 @@ async function init() {
 }
 
 init();
+
+// === Android Status Bar, Swipe-to-Close Bottom Sheets & Back Button Handling ===
+
+async function syncNativeStatusBar(theme) {
+  if (!isNativePlatform()) return;
+  try {
+    await StatusBar.show();
+    await StatusBar.setOverlaysWebView({ overlay: false });
+    const isLight = theme === 'light';
+    await StatusBar.setBackgroundColor({ color: isLight ? '#F5F5F7' : '#0A0A0C' });
+    await StatusBar.setStyle({ style: isLight ? Style.Light : Style.Dark });
+  } catch {
+    // ignore on platforms without StatusBar support
+  }
+}
+
+function initMobileSheetSwipeToClose() {
+  const modalIds = [
+    'backup-modal',
+    'settle-debt-modal',
+    'debt-modal',
+    'delete-tx-modal',
+    'export-confirm-modal',
+    'delete-wallet-modal',
+    'modalBackdrop',
+    'wallet-modal',
+    'category-modal',
+    'profile-modal',
+  ];
+
+  modalIds.forEach((backdropId) => {
+    const backdrop = $(backdropId);
+    if (!backdrop) return;
+    const sheet = backdrop.querySelector('.modal, .wallet-modal');
+    if (!sheet) return;
+
+    let dragging = false;
+    let startY = 0;
+    let startTime = 0;
+    let deltaY = 0;
+
+    const resetSheet = () => {
+      sheet.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+      sheet.style.transform = '';
+      backdrop.style.transition = 'opacity 200ms ease';
+      backdrop.style.opacity = '';
+      setTimeout(() => {
+        sheet.style.transition = '';
+        backdrop.style.transition = '';
+      }, 240);
+    };
+
+    const onStart = (e) => {
+      if (window.innerWidth > 767) return;
+      const touch = e.touches?.[0] || e;
+      const onHandle = Boolean(e.target.closest('.sheet-handle, .modal-head, .modal-header'));
+      if (!onHandle && sheet.scrollTop > 0) return;
+      dragging = true;
+      startY = touch.clientY;
+      startTime = performance.now();
+      deltaY = 0;
+    };
+
+    const onMove = (e) => {
+      if (!dragging) return;
+      const touch = e.touches?.[0] || e;
+      const dy = touch.clientY - startY;
+      if (dy <= 0) {
+        if (deltaY > 0) {
+          sheet.style.transform = '';
+          backdrop.style.opacity = '';
+          deltaY = 0;
+        }
+        return;
+      }
+      deltaY = dy;
+      sheet.style.transition = 'none';
+      sheet.style.transform = `translateY(${dy}px)`;
+      const fade = Math.max(0.25, 1 - dy / 420);
+      backdrop.style.opacity = String(fade);
+      if (e.cancelable) e.preventDefault();
+    };
+
+    const onEnd = () => {
+      if (!dragging) return;
+      dragging = false;
+      const elapsed = Math.max(1, performance.now() - startTime);
+      const velocity = deltaY / elapsed;
+      if (deltaY > 90 || velocity > 0.5) {
+        sheet.style.transition = 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)';
+        sheet.style.transform = 'translateY(105%)';
+        backdrop.style.transition = 'opacity 180ms ease';
+        backdrop.style.opacity = '0';
+        setTimeout(() => {
+          closeModalElement(backdropId);
+          sheet.style.transition = '';
+          sheet.style.transform = '';
+          backdrop.style.transition = '';
+          backdrop.style.opacity = '';
+        }, 190);
+      } else {
+        resetSheet();
+      }
+    };
+
+    sheet.addEventListener('touchstart', onStart, { passive: true });
+    sheet.addEventListener('touchmove', onMove, { passive: false });
+    sheet.addEventListener('touchend', onEnd, { passive: true });
+    sheet.addEventListener('touchcancel', onEnd, { passive: true });
+  });
+}
+
+function closeTopmostOverlayForBack() {
+  // 1. Open popover / dropdown
+  const popoverIds = ['sync-status-popover', 'history-wallet-popover', 'calendar-popover', 'debt-calendar-popover', 'emoji-popover'];
+  for (const id of popoverIds) {
+    const el = $(id);
+    if (el && !el.classList.contains('hidden')) {
+      el.classList.add('hidden');
+      return true;
+    }
+  }
+  // 2. Open modal / bottom sheet
+  const openModal = getOpenModalBackdrop();
+  if (openModal) {
+    closeModalElement(openModal.id);
+    return true;
+  }
+  // 3. Open mobile sidebar drawer
+  if (window.innerWidth <= 767 && $('sidebar')?.classList.contains('open')) {
+    toggleSidebar(false);
+    return true;
+  }
+  // 4. Secondary view -> return to Overview
+  if (state.activeView === 'debts') {
+    setActiveView('overview');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return true;
+  }
+  return false;
+}
+
+function initBackButtonHandling() {
+  let lastBackPress = 0;
+
+  if (isNativePlatform()) {
+    try {
+      CapApp.addListener('backButton', () => {
+        if (closeTopmostOverlayForBack()) return;
+        const now = Date.now();
+        if (now - lastBackPress < 2000) {
+          void CapApp.exitApp();
+        } else {
+          lastBackPress = now;
+          showToast('Press back again to exit');
+        }
+      });
+    } catch {
+      // ignore if plugin unavailable
+    }
+  }
+
+  window.addEventListener('popstate', () => {
+    closeTopmostOverlayForBack();
+  });
+}

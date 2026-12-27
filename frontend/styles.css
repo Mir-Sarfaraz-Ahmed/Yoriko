@@ -7242,3 +7242,15 @@ html.theme-transitioning .intro-backdrop {
     display: inline;
   }
 }
+
+/* === Mobile Bottom Sheet Swipe-to-Close Handle === */
+.sheet-handle,
+.modal-head,
+.modal-header {
+  touch-action: none;
+}
+
+.modal,
+.wallet-modal {
+  touch-action: pan-y;
+}

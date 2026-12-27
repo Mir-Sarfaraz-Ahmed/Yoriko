@@ -1,9 +1,12 @@
 package com.yoriko.financemanager;
 
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import android.view.Window;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
@@ -15,22 +18,34 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private static final String PREFS_NAME = "yoriko_system_ui";
+    private static final String KEY_IS_DARK = "is_dark";
     private boolean currentIsDark = true;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        currentIsDark = prefs.getBoolean(KEY_IS_DARK, true);
+
         applyEdgeToEdgeStatusBar();
+        getWindow().getDecorView().post(this::applyEdgeToEdgeStatusBar);
 
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().addJavascriptInterface(new SystemUIBridge(), "YorikoSystemUI");
         }
 
-        // Read exact status bar height without adding native padding to the root view
         ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (v, insets) -> {
             pushStatusBarHeightToWeb(insets);
             return ViewCompat.onApplyWindowInsets(v, insets);
         });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        applyEdgeToEdgeStatusBar();
+        getWindow().getDecorView().post(this::applyEdgeToEdgeStatusBar);
     }
 
     @Override
@@ -45,9 +60,15 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    @SuppressWarnings("deprecation")
     private void applyEdgeToEdgeStatusBar() {
         Window window = getWindow();
+        View decorView = window.getDecorView();
+
         WindowCompat.setDecorFitsSystemWindows(window, false);
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+        window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
 
@@ -65,13 +86,36 @@ public class MainActivity extends BridgeActivity {
             window.setAttributes(lp);
         }
 
-        WindowInsetsControllerCompat controller =
-            WindowCompat.getInsetsController(window, window.getDecorView());
-        if (controller != null) {
-            controller.show(WindowInsetsCompat.Type.statusBars());
-            controller.setAppearanceLightStatusBars(!currentIsDark);
-            controller.setAppearanceLightNavigationBars(!currentIsDark);
+        boolean useDarkIcons = !currentIsDark; // Light mode -> dark icons; Dark mode -> bright white icons
+
+        WindowInsetsControllerCompat compatController =
+            WindowCompat.getInsetsController(window, decorView);
+        if (compatController != null) {
+            compatController.show(WindowInsetsCompat.Type.statusBars());
+            compatController.setAppearanceLightStatusBars(useDarkIcons);
+            compatController.setAppearanceLightNavigationBars(useDarkIcons);
         }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsetsController nativeController = window.getInsetsController();
+            if (nativeController != null) {
+                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                nativeController.setSystemBarsAppearance(useDarkIcons ? mask : 0, mask);
+            }
+        }
+
+        // Also clear/set legacy flags so OEM skins (e.g. One UI) never leave dark icons stuck
+        int flags = decorView.getSystemUiVisibility();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (useDarkIcons) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            else flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (useDarkIcons) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            else flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        }
+        decorView.setSystemUiVisibility(flags);
     }
 
     private int getStatusBarDp(WindowInsetsCompat insets) {
@@ -97,7 +141,14 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setDarkMode(boolean isDark) {
             currentIsDark = isDark;
-            runOnUiThread(() -> applyEdgeToEdgeStatusBar());
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_IS_DARK, isDark)
+                .apply();
+            runOnUiThread(() -> {
+                applyEdgeToEdgeStatusBar();
+                getWindow().getDecorView().post(MainActivity.this::applyEdgeToEdgeStatusBar);
+            });
         }
 
         @JavascriptInterface

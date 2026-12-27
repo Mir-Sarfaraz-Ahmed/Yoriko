@@ -406,6 +406,18 @@ function syncThemeCardSelection(accent) {
   });
 }
 
+function syncNativeSystemUI(isDark) {
+  try {
+    const h = window.YorikoSystemUI?.getStatusBarHeightDp?.();
+    if (h > 0) {
+      document.documentElement.style.setProperty('--native-top-inset', `${h}px`);
+    }
+    window.YorikoSystemUI?.setDarkMode?.(Boolean(isDark));
+  } catch {
+    // ignore outside native bridge
+  }
+}
+
 function applyThemeAndAccent(themeMode, accentColor) {
   const theme = (themeMode || 'dark').toLowerCase() === 'light' ? 'light' : 'dark';
   const accent = normalizeThemeAccent(accentColor);
@@ -441,11 +453,7 @@ function applyThemeAndAccent(themeMode, accentColor) {
   });
 
   syncThemeCardSelection(accent);
-  try {
-    window.YorikoSystemUI?.setDarkMode?.(!isLight);
-  } catch {
-    // ignore outside native bridge
-  }
+  syncNativeSystemUI(theme !== 'light');
   void resyncReminders();
 
   // Immediately re-render Cash Flow & Donut charts so theme/mode changes update live
@@ -5783,15 +5791,8 @@ async function init() {
   applyThemeAndAccent(state.theme, state.accent);
   if (isNativePlatform()) {
     document.documentElement.classList.add('native-android');
-    try {
-      const h = window.YorikoSystemUI?.getStatusBarHeightDp?.();
-      if (h > 0) {
-        document.documentElement.style.setProperty('--native-top-inset', `${h}px`);
-      }
-      window.YorikoSystemUI?.setDarkMode?.(state.theme !== 'light');
-    } catch {
-      // ignore outside native bridge
-    }
+    syncNativeSystemUI(state.theme !== 'light');
+    setTimeout(() => syncNativeSystemUI(state.theme !== 'light'), 200);
   }
   applySidebarState();
   bindEvents();
@@ -6170,6 +6171,7 @@ function initDailyReminderIntegration() {
     try {
       CapApp.addListener('appStateChange', ({ isActive }) => {
         if (isActive) {
+          syncNativeSystemUI(state.theme !== 'light');
           void resyncReminders();
           flushPendingAddTxFromNotification();
         }

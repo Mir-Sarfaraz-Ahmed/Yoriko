@@ -35,7 +35,7 @@ const CSS =
   ".fcf-legal{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:20px}" +
   ".fcf-again{margin:0;padding:0;border:0;background:none;font:inherit;line-height:inherit;color:var(--text);cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--border);transition:text-decoration-color .2s ease}" +
   ".fcf-again:hover{text-decoration-color:currentColor}" +
-  ".fcf-word{position:relative;z-index:1;display:block;left:50%;width:max-content;margin:clamp(48px,7vw,110px) 0 0;padding:0 .065em .05em 0;transform:translateX(-50%);font-family:'Space Grotesk',var(--font),sans-serif;font-size:22vw;font-weight:600;letter-spacing:-.055em;line-height:.84;white-space:nowrap;color:var(--text);user-select:none;-webkit-user-select:none}" +
+  ".fcf-word{position:relative;z-index:1;display:block;left:50%;width:max-content;margin:clamp(48px,7vw,110px) 0 0;padding:0 .065em .18em 0;transform:translateX(-50%);font-family:'Space Grotesk',var(--font),sans-serif;font-size:22vw;font-weight:600;letter-spacing:-.055em;line-height:.88;white-space:nowrap;color:var(--text);user-select:none;-webkit-user-select:none}" +
   ".fcf-ch{display:inline-block;transform-origin:50% 0}" +
   ".fcf-stage{position:absolute;left:0;right:0;top:0;bottom:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .4s ease}" +
   ".fcf-stage.fcf-ready{opacity:1}" +
@@ -468,7 +468,11 @@ export function mountFuzzyCritterFooter(root, options = {}) {
     const action = btn.dataset.fcfAction;
     if (action === 'signup') onGetStarted();
     else if (action === 'signin') onSignIn();
-    else if (action === 'drop') dropFn();
+    else if (action === 'drop') {
+      dropped = true;
+      place();
+      dropFn();
+    }
   };
   root.addEventListener('click', onAction);
 
@@ -484,6 +488,17 @@ export function mountFuzzyCritterFooter(root, options = {}) {
   wordRo.observe(root);
   let fontsAlive = true;
   document.fonts?.ready.then(() => { if (fontsAlive) fitWord(); }).catch(() => {});
+
+  const findScrollParent = (el) => {
+    let cur = el?.parentElement;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      const oy = getComputedStyle(cur).overflowY;
+      if (oy === 'auto' || oy === 'scroll') return cur;
+      cur = cur.parentElement;
+    }
+    return null;
+  };
+  const scrollParent = findScrollParent(root);
 
   // ---- scroll-curving wordmark arc ----
   const glyphs = word ? Array.from(word.querySelectorAll('.fcf-ch')) : [];
@@ -512,6 +527,7 @@ export function mountFuzzyCritterFooter(root, options = {}) {
     arcBend = arcAim();
     arcPaint(arcBend);
     window.addEventListener('scroll', arcKick, { passive: true });
+    scrollParent?.addEventListener('scroll', arcKick, { passive: true });
     window.addEventListener('resize', arcKick);
   }
 
@@ -519,13 +535,15 @@ export function mountFuzzyCritterFooter(root, options = {}) {
   let gl;
   try {
     gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-  } catch {
+  } catch (err) {
+    console.error('Fuzzy Critter Footer WebGL init failed:', err);
     return {
       destroy() {
         fontsAlive = false;
         cancelAnimationFrame(arcRaf);
         wordRo.disconnect();
         window.removeEventListener('scroll', arcKick);
+        scrollParent?.removeEventListener('scroll', arcKick);
         window.removeEventListener('resize', arcKick);
         root.removeEventListener('click', onAction);
         root.innerHTML = '';
@@ -779,16 +797,38 @@ export function mountFuzzyCritterFooter(root, options = {}) {
   };
 
   let dropped = false;
+  const triggerDropIfReady = () => {
+    if (dropped) return;
+    if (stage.clientWidth <= 0 || stage.clientHeight <= 0) {
+      requestAnimationFrame(() => {
+        place();
+        if (stage.clientWidth > 0 && stage.clientHeight > 0 && !dropped) {
+          dropped = true;
+          dropFn();
+        }
+      });
+      return;
+    }
+    place();
+    dropped = true;
+    dropFn();
+  };
   const watch = () => {
     if (dropped) return;
-    const r = root.getBoundingClientRect();
-    if (bendFor(r.top, r.height, window.innerHeight) <= 0.015 || r.bottom <= window.innerHeight + 2) {
-      dropped = true;
-      later(curve && !reduced ? 260 : 0, dropFn);
+    const targetRect = (word || stage || root).getBoundingClientRect();
+    const vh = window.innerHeight || 800;
+    if (targetRect.top < vh * 0.92 && targetRect.bottom > 0) {
+      triggerDropIfReady();
     }
   };
   window.addEventListener('scroll', watch, { passive: true });
+  scrollParent?.addEventListener('scroll', watch, { passive: true });
   window.addEventListener('resize', watch);
+  document.fonts?.ready.then(() => {
+    if (!fontsAlive) return;
+    place();
+    watch();
+  }).catch(() => {});
 
   // ---- pointer: gaze, brushing, grab, throw, click-to-hop ----
   let hx = -1e4;
@@ -1027,15 +1067,19 @@ export function mountFuzzyCritterFooter(root, options = {}) {
   const io = new IntersectionObserver(
     ([en]) => {
       onScreen = en.isIntersecting;
-      if (onScreen) watch();
+      if (en.isIntersecting && en.intersectionRatio >= 0.15) {
+        triggerDropIfReady();
+      } else if (onScreen) {
+        watch();
+      }
       if (onScreen && !raf) {
         last = performance.now();
         raf = requestAnimationFrame(frame);
       }
     },
-    { threshold: [0, 0.2, 0.4] }
+    { threshold: [0, 0.15, 0.35] }
   );
-  io.observe(root);
+  io.observe(word || stage);
   stage.classList.add('fcf-ready');
 
   return {
@@ -1048,8 +1092,10 @@ export function mountFuzzyCritterFooter(root, options = {}) {
       ro.disconnect();
       wordRo.disconnect();
       window.removeEventListener('scroll', watch);
+      scrollParent?.removeEventListener('scroll', watch);
       window.removeEventListener('resize', watch);
       window.removeEventListener('scroll', arcKick);
+      scrollParent?.removeEventListener('scroll', arcKick);
       window.removeEventListener('resize', arcKick);
       root.removeEventListener('click', onAction);
       root.removeEventListener('pointermove', track);

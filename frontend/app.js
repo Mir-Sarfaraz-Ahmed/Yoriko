@@ -571,6 +571,48 @@ function triggerAuthShake() {
   card.classList.add('auth-shake');
 }
 
+const LATEST_APK_URL = 'https://github.com/Mir-Sarfaraz-Ahmed/Yoriko/releases/latest/download/yoriko.apk';
+let fuzzyFooterInstance = null;
+let fuzzyFooterLoading = false;
+
+async function ensureFuzzyCritterFooter() {
+  if (isNativePlatform() || fuzzyFooterInstance || fuzzyFooterLoading) return;
+  const mount = $('fuzzy-critter-footer');
+  if (!mount) return;
+  fuzzyFooterLoading = true;
+  try {
+    const { mountFuzzyCritterFooter } = await import('./fuzzy-critter-footer.js');
+    if ($('landing-view')?.classList.contains('hidden')) return;
+    fuzzyFooterInstance = mountFuzzyCritterFooter(mount, {
+      apkUrl: LATEST_APK_URL,
+      wordmark: 'yoriko.',
+      onGetStarted: () => {
+        triggerHaptic(8);
+        showAuthView('', 'register', true);
+      },
+      onSignIn: () => {
+        triggerHaptic(8);
+        showAuthView('', 'login', true);
+      },
+    });
+  } catch (err) {
+    console.warn('Could not load Fuzzy Critter Footer:', err);
+  } finally {
+    fuzzyFooterLoading = false;
+  }
+}
+
+function destroyFuzzyCritterFooter() {
+  if (fuzzyFooterInstance) {
+    try {
+      fuzzyFooterInstance.destroy();
+    } catch {
+      // ignore cleanup error
+    }
+    fuzzyFooterInstance = null;
+  }
+}
+
 function showLandingView(options = {}) {
   const { fromIntro = false } = options;
   document.documentElement.classList.remove('has-session');
@@ -595,6 +637,7 @@ function showLandingView(options = {}) {
   if (!fromIntro) {
     triggerViewFade(landing);
   }
+  void ensureFuzzyCritterFooter();
 }
 
 let bootIntroStarted = false;
@@ -778,6 +821,7 @@ function runBootIntro(destination) {
 }
 
 function showAuthView(errorMessage = '', mode = null, animateEnter = true) {
+  destroyFuzzyCritterFooter();
   document.documentElement.classList.remove('has-session');
   $('landing-view')?.classList.add('hidden');
   const authView = $('auth-view');
@@ -4483,23 +4527,18 @@ function toggleSidebar(open) {
 // Event Listeners & Boot
 function bindEvents() {
   // Landing page CTAs -> smooth transition into Auth screen
+  const apkLink = $('landing-nav-download-apk');
+  if (apkLink) apkLink.setAttribute('href', LATEST_APK_URL);
+
   $('landing-nav-signin')?.addEventListener('click', () => {
     triggerHaptic(8);
     showAuthView('', 'login', true);
   });
-  $('landing-signin')?.addEventListener('click', () => {
+  $('landing-open-web')?.addEventListener('click', () => {
     triggerHaptic(8);
     showAuthView('', 'login', true);
   });
-  $('landing-nav-open')?.addEventListener('click', () => {
-    triggerHaptic(8);
-    showAuthView('', 'register', true);
-  });
   $('landing-get-started')?.addEventListener('click', () => {
-    triggerHaptic(8);
-    showAuthView('', 'register', true);
-  });
-  $('landing-launch-cta')?.addEventListener('click', () => {
     triggerHaptic(8);
     showAuthView('', 'register', true);
   });

@@ -42,6 +42,12 @@ import {
   closeUpdateSheet,
   cancelUpdateDownloadIfActive
 } from './updater.js';
+import {
+  startTour,
+  scheduleAutoTour,
+  handleTourBack,
+  syncMicroHint
+} from './tour.js';
 
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0';
 export const APP_BUILD = typeof __APP_BUILD__ !== 'undefined' ? Number(__APP_BUILD__) : 1;
@@ -698,11 +704,28 @@ function unlockIntroScroll() {
   document.body.classList.remove('intro-locking');
 }
 
+function isTourAutoLaunchBlocked() {
+  if (!bootIntroFinished) return true;
+  if ($('app-shell')?.classList.contains('hidden')) return true;
+  if (state.activeView !== 'overview') return true;
+  if (getOpenModalBackdrop()) return true;
+  if ($('update-modal') && !$('update-modal').classList.contains('hidden')) return true;
+  if (window.innerWidth <= 767 && $('sidebar')?.classList.contains('open')) return true;
+  return false;
+}
+
+function maybeScheduleAutoTour() {
+  if (!bootIntroFinished) return;
+  if ($('app-shell')?.classList.contains('hidden')) return;
+  scheduleAutoTour({ isBlocked: isTourAutoLaunchBlocked, delayMs: 1100 });
+}
+
 function dismissIntroImmediately() {
   bootIntroFinished = true;
   const stage = $('intro-stage');
   if (stage) stage.classList.add('hidden');
   unlockIntroScroll();
+  maybeScheduleAutoTour();
 }
 
 function isElementVisibleInViewport(el) {
@@ -821,6 +844,7 @@ function runBootIntro(destination) {
     stage.classList.remove('is-gliding', 'is-fading-fallback');
     mover.style.transform = '';
     unlockIntroScroll();
+    maybeScheduleAutoTour();
   };
 
   // Phase 2: Backdrop Fade + FLIP Logo Glide (at 850ms)
@@ -1008,6 +1032,8 @@ async function bootstrapSignedInSession(options = {}) {
   if (fromIntro) {
     // Wait for real layout behind backdrop, then launch FLIP intro into dashboard
     requestAnimationFrame(() => runBootIntro('app'));
+  } else {
+    maybeScheduleAutoTour();
   }
   const syncRes = await syncAndRefresh(false);
   const userId = getCurrentUserId();
@@ -3013,11 +3039,18 @@ function renderWalletModalList() {
   if (!container) return;
 
   if (accounts.length === 0) {
+    syncMicroHint(container, 'wallet-reorder', '', false);
     container.innerHTML = '<div class="empty-state" style="padding:18px 10px;"><strong>No wallets yet</strong><p>Create your first wallet in the form below.</p></div>';
     return;
   }
 
   const showGrip = accounts.length >= 2;
+  syncMicroHint(
+    container,
+    'wallet-reorder',
+    'Drag ⋮⋮ or use the arrows to reorder your wallets.',
+    showGrip
+  );
   container.innerHTML = accounts.map((acc, idx) => {
     const safeColor = sanitizeColor(acc.color, '#30d158');
     const typeUpper = String(acc.type || 'cash').toUpperCase();
@@ -3769,12 +3802,19 @@ function renderCategoryModalList() {
 
   const sorted = sortCategories(state.categories);
   if (sorted.length === 0) {
+    syncMicroHint($('category-list-frame'), 'category-reorder', '', false);
     container.innerHTML = '<p class="muted" style="font-size:12.5px;padding:8px 2px;">No categories yet. Add one below.</p>';
     requestAnimationFrame(updateCategoryListFades);
     return;
   }
 
   const movableCount = sorted.filter((c) => !isOtherCategory(c)).length;
+  syncMicroHint(
+    $('category-list-frame'),
+    'category-reorder',
+    'Drag ⋮⋮ or use the arrows to reorder your categories.',
+    movableCount >= 2
+  );
   let movableIdx = 0;
 
   container.innerHTML = sorted.map((cat) => {
@@ -4261,6 +4301,13 @@ function renderDebtsSummaryAndView() {
   const payEl = $('debts-to-pay');
   const netEl = $('debts-net-balance');
   const netLabel = $('debts-net-label');
+
+  syncMicroHint(
+    $('debts-grouped-list'),
+    'ious-overview',
+    'Track money lent or borrowed here without skewing your spending totals.',
+    state.activeView === 'debts'
+  );
 
   if (recEl) {
     recEl.textContent = formatCurrency(totalReceive);
@@ -6218,6 +6265,25 @@ async function init() {
     }
   });
 
+  $('sidebar-tour-btn')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    if (window.innerWidth <= 767 && $('sidebar')?.classList.contains('open')) {
+      toggleSidebar(false);
+    }
+    const openModal = getOpenModalBackdrop();
+    if (openModal) {
+      if (openModal.id === 'update-modal') closeUpdateSheet();
+      else closeModalElement(openModal.id);
+    }
+    if (state.activeView !== 'overview') {
+      setActiveView('overview');
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    setTimeout(() => {
+      startTour({ manual: true });
+    }, 220);
+  });
+
   initMobileSheetSwipeToClose();
   initWalletModalKeyboardLift();
   initBackButtonHandling();
@@ -6380,6 +6446,10 @@ function initMobileSheetSwipeToClose() {
 }
 
 function closeTopmostOverlayForBack() {
+  // 0. Active Spotlight walkthrough tour (back steps down; step 0 closes & marks seen)
+  if (handleTourBack()) {
+    return true;
+  }
   // 1. Open popover / dropdown
   const popoverIds = ['sync-status-popover', 'history-wallet-popover', 'calendar-popover', 'debt-calendar-popover', 'emoji-popover'];
   for (const id of popoverIds) {

@@ -1717,6 +1717,14 @@ body.intro-locking {
   overflow: hidden;
 }
 
+.app-shell.sheet-open .topbar,
+body.scroll-locked .topbar {
+  background: var(--bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom-color: transparent;
+}
+
 /* Airy Frosted Sidebar */
 .sidebar {
   width: 248px;
@@ -3592,9 +3600,9 @@ tbody tr:last-child td {
 
 .modal {
   width: min(100%, 450px);
-  background: var(--modal-bg);
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  background: var(--panel);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-radius: 24px;
   padding: 22px 24px 24px;
   box-shadow: var(--specular), 0 24px 80px rgba(0, 0, 0, 0.5);
@@ -6284,6 +6292,11 @@ tbody tr:last-child td {
   }
 
   /* Mobile iOS Bottom Sheets */
+  .app-shell.sheet-open {
+    transform: none;
+    filter: none;
+    border-radius: 0;
+  }
   .modal-backdrop {
     align-items: end;
     padding: 0;
@@ -6293,6 +6306,9 @@ tbody tr:last-child td {
     width: 100%;
     max-height: 92vh;
     max-height: 90dvh;
+    background: var(--panel);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;

@@ -321,6 +321,9 @@ function closeModalElement(backdropId) {
   }
   backdrop.classList.add('hidden');
   updateSheetBackdropState();
+  if (backdropId === 'wallet-modal') {
+    syncMobileDockFromScroll();
+  }
   const savedY = typeof state.savedScrollY === 'number' ? state.savedScrollY : null;
   const savedMainTop = typeof state.savedMainScrollTop === 'number' ? state.savedMainScrollTop : null;
   if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === 'function') {
@@ -4527,7 +4530,11 @@ function setActiveView(view) {
 
   $('nav-overview-link')?.classList.toggle('active', !isDebts);
   $('nav-debts-btn')?.classList.toggle('active', isDebts);
-  updateMobileDockActive(isDebts ? 'ious' : 'overview');
+  if (isDebts) {
+    updateMobileDockActive('ious');
+  } else {
+    syncMobileDockFromScroll();
+  }
   const pageTitle = $('pageTitle');
   if (pageTitle) pageTitle.textContent = isDebts ? 'Friends & IOUs' : 'Overview';
 
@@ -4536,9 +4543,17 @@ function setActiveView(view) {
   }
 }
 
+let lastMobileDockTab = '';
+let mobileDockSpyPausedUntil = 0;
+let mobileDockSpyTimer = null;
+let mobileDockSpyBound = false;
+let mobileDockSpyRaf = null;
+
 function updateMobileDockActive(tabKey) {
+  if (!tabKey || tabKey === lastMobileDockTab) return;
   const dock = $('mobile-nav-dock');
   if (!dock) return;
+  lastMobileDockTab = tabKey;
   dock.querySelectorAll('.mob-nav-tab').forEach((btn) => {
     const isActive = btn.dataset.mobileNav === tabKey;
     btn.classList.toggle('active', isActive);
@@ -4548,6 +4563,94 @@ function updateMobileDockActive(tabKey) {
       btn.removeAttribute('aria-current');
     }
   });
+}
+
+function pauseMobileDockSpy(durationMs = 550) {
+  mobileDockSpyPausedUntil = Date.now() + durationMs;
+  if (mobileDockSpyTimer) {
+    window.clearTimeout(mobileDockSpyTimer);
+  }
+  mobileDockSpyTimer = window.setTimeout(() => {
+    mobileDockSpyPausedUntil = 0;
+    mobileDockSpyTimer = null;
+    syncMobileDockFromScroll();
+  }, durationMs);
+}
+
+function clearMobileDockSpyPause() {
+  if (mobileDockSpyTimer) {
+    window.clearTimeout(mobileDockSpyTimer);
+    mobileDockSpyTimer = null;
+  }
+  mobileDockSpyPausedUntil = 0;
+}
+
+function syncMobileDockFromScroll() {
+  const dock = $('mobile-nav-dock');
+  if (!dock) return;
+  if (window.innerWidth > 768) return;
+
+  const walletModal = $('wallet-modal');
+  if (walletModal && !walletModal.classList.contains('hidden')) {
+    updateMobileDockActive('wallets');
+    return;
+  }
+
+  if (state.activeView === 'debts') {
+    updateMobileDockActive('ious');
+    return;
+  }
+
+  if (Date.now() < mobileDockSpyPausedUntil) return;
+
+  const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+  if (scrollY <= 24) {
+    updateMobileDockActive('overview');
+    return;
+  }
+
+  const docEl = document.documentElement;
+  if (scrollY + window.innerHeight >= docEl.scrollHeight - 60) {
+    updateMobileDockActive('history');
+    return;
+  }
+
+  const focalY = window.innerHeight * 0.38;
+  const txEl = $('transactions');
+  const iouEl = $('overview-iou-panel');
+
+  if (txEl && txEl.getBoundingClientRect().top <= focalY) {
+    updateMobileDockActive('history');
+  } else if (iouEl && iouEl.getBoundingClientRect().top <= focalY) {
+    updateMobileDockActive('ious');
+  } else {
+    updateMobileDockActive('overview');
+  }
+}
+
+function initMobileDockScrollSpy() {
+  if (mobileDockSpyBound) return;
+  mobileDockSpyBound = true;
+
+  const scheduleSync = () => {
+    if (mobileDockSpyRaf !== null) return;
+    mobileDockSpyRaf = window.requestAnimationFrame(() => {
+      mobileDockSpyRaf = null;
+      syncMobileDockFromScroll();
+    });
+  };
+
+  window.addEventListener('scroll', scheduleSync, { passive: true });
+  window.addEventListener('resize', scheduleSync, { passive: true });
+  if ('onscrollend' in window) {
+    window.addEventListener('scrollend', () => {
+      if (mobileDockSpyPausedUntil > 0) {
+        clearMobileDockSpyPause();
+        syncMobileDockFromScroll();
+      }
+    }, { passive: true });
+  }
+  syncMobileDockFromScroll();
 }
 
 function renderDebtsSummaryAndView() {
@@ -6405,6 +6508,7 @@ function bindEvents() {
     if (action === 'history') {
       setActiveView('overview');
       updateMobileDockActive('history');
+      pauseMobileDockSpy(550);
       const target = $('transactions');
       if (target) {
         requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -6417,9 +6521,12 @@ function bindEvents() {
     setActiveView('overview');
     updateMobileDockActive('overview');
     if (alreadyOverview) {
+      pauseMobileDockSpy(550);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   });
+
+  initMobileDockScrollSpy();
 
   window.addEventListener('online', () => {
     state.isOffline = false;

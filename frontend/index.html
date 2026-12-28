@@ -729,16 +729,16 @@
           <div class="tx-wallet-strip" id="tx-to-account-strip" role="radiogroup" aria-labelledby="tx-to-account-label"></div>
         </div>
 
-        <label class="form-label" for="transactionTitle">Description <span class="muted">(optional)</span></label>
-        <input class="form-input" id="transactionTitle" type="text" placeholder="Description (optional — defaults to category)" maxlength="60">
+        <label class="form-label" for="transactionTitle">Description</label>
+        <input class="form-input" id="transactionTitle" type="text" placeholder="Description" maxlength="60">
 
         <div class="form-row">
           <div class="date-picker-wrap" id="tx-date-picker-wrap">
             <label class="form-label">Date</label>
             <input type="hidden" id="transactionDate" value="">
             <div class="date-chips" role="group" aria-label="Transaction date">
-              <button type="button" class="date-chip active" data-date-chip="today">Today</button>
               <button type="button" class="date-chip" data-date-chip="yesterday">Yesterday</button>
+              <button type="button" class="date-chip active" data-date-chip="today">Today</button>
               <button type="button" class="date-chip date-chip-custom" id="tx-date-custom-btn" data-date-chip="custom" aria-expanded="false" aria-controls="tx-calendar-popover">Custom</button>
             </div>
             <div class="calendar-popover hidden" id="tx-calendar-popover" role="dialog" aria-label="Select transaction date">

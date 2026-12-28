@@ -1,49 +1,233 @@
 export const TOUR_SEEN_KEY = 'yoriko_tour_seen_v1';
 export const HINTS_DISMISSED_KEY = 'yoriko_hints_dismissed_v1';
 
+let actions = {
+  closeAllOverlays: () => {},
+  showDashboard: () => {},
+  scrollDashboardTop: () => {},
+  openTransaction: () => {},
+  closeTransaction: () => {},
+  scrollToAccounts: () => {},
+  scrollNewCardIntoView: () => {},
+  showIOUs: () => {},
+  openIOUModal: () => {},
+  closeIOUModal: () => {},
+  openSidebar: () => {},
+  closeSidebar: () => {},
+  openProfile: () => {},
+  setProfileTab: () => {},
+  closeProfile: () => {},
+  scrollPreferencesToUpdates: () => {},
+};
+
+export function configureTourActions(overrides = {}) {
+  actions = { ...actions, ...overrides };
+}
+
 const TOUR_STEPS = [
   {
-    id: 'quick-log',
-    mobileSelectors: ['#mob-nav-add-btn'],
-    desktopSelectors: ['#openTransaction'],
-    title: 'Instant logging',
-    body: 'Log expenses, income, or transfers with the custom numpad—even completely offline.',
+    id: 'instant-log',
+    prepare: () => {
+      actions.closeAllOverlays();
+      actions.showDashboard();
+      actions.scrollDashboardTop();
+    },
+    mobileSelectors: [['#mob-nav-add-btn']],
+    desktopSelectors: [['#openTransaction']],
+    title: 'Instant Logging',
+    body: 'Log expenses, income, or transfers in seconds with the custom numpad—even completely offline.',
   },
   {
-    id: 'wallets',
-    mobileSelectors: ['#manage-wallets-btn', '#wallets .wallet-strip-header'],
-    desktopSelectors: ['#manage-wallets-btn', '#wallets .wallet-strip-header'],
-    title: 'Your accounts in one strip',
-    body: 'Switch between All Accounts and individual Cash, Bank, UPI, or Card wallets. Drag to reorder them inside Manage wallets.',
+    id: 'logging-interface',
+    prepare: () => {
+      actions.closeAllOverlays();
+      actions.showDashboard();
+      actions.openTransaction();
+    },
+    mobileSelectors: [['#modalBackdrop .modal']],
+    desktopSelectors: [['#modalBackdrop .modal']],
+    title: 'Logging Interface',
+    body: 'Enter an amount, toggle Yesterday / Today, choose your wallet and category, and add an optional Description.',
+    preferTop: true,
+    waitMs: 240,
   },
   {
-    id: 'ious',
-    mobileSelectors: ['#dashboard-iou-pill', '#mob-nav-ious'],
-    desktopSelectors: ['#dashboard-iou-pill', '#nav-debts-btn'],
-    title: 'Separate IOUs',
-    body: 'Track money lent or borrowed separately so your real balance stays honest.',
+    id: 'accounts-overview',
+    prepare: () => {
+      actions.closeAllOverlays();
+      actions.showDashboard();
+      actions.scrollToAccounts();
+    },
+    mobileSelectors: [['#wallets']],
+    desktopSelectors: [['#wallets']],
+    title: 'Accounts Overview',
+    body: 'All your wallets and accounts live here. Switch between All Accounts and individual Cash, Bank, UPI, or Card balances.',
+    waitMs: 260,
   },
   {
-    id: 'sync',
-    mobileSelectors: ['#sync-status-btn'],
-    desktopSelectors: ['#sync-status-btn'],
-    title: 'Works offline, syncs quietly',
-    body: 'Every entry saves on your device first and syncs to the cloud when you\'re online. Tap ↻ anytime to refresh.',
+    id: 'add-account-dual',
+    prepare: () => {
+      actions.closeAllOverlays();
+      actions.showDashboard();
+      actions.scrollToAccounts();
+      actions.scrollNewCardIntoView();
+    },
+    mobileSelectors: [['#manage-wallets-btn'], ['#carousel-new-wallet-btn']],
+    desktopSelectors: [['#manage-wallets-btn'], ['#carousel-new-wallet-btn']],
+    title: 'Add a New Account',
+    body: 'Add or reorder accounts from either spot—the top + Wallets button or the + New Card tile inside the strip.',
+    waitMs: 260,
   },
   {
-    id: 'preferences',
-    mobileSelectors: ['#top-user-initials'],
-    desktopSelectors: ['#top-user-initials'],
-    title: 'Make Yoriko yours',
-    body: 'Switch between 4 themes in Dark or Light mode, set Android daily reminders, check for updates, and export backups.',
+    id: 'ious-routes-dual',
+    prepare: () => {
+      actions.closeAllOverlays();
+      actions.showDashboard();
+      actions.scrollDashboardTop();
+    },
+    mobileSelectors: [['#dashboard-iou-pill'], ['#mob-nav-ious']],
+    desktopSelectors: [['#dashboard-iou-pill'], ['#nav-debts-btn']],
+    title: 'Two Routes to IOUs',
+    body: 'Jump to your IOUs anytime from the summary pill below your greeting or the IOUs tab in the navigation bar.',
+    waitMs: 220,
+  },
+  {
+    id: 'ious-page',
+    prepare: () => {
+      actions.closeAllOverlays();
+      actions.showIOUs();
+      actions.scrollDashboardTop();
+    },
+    mobileSelectors: [['#debts-view']],
+    desktopSelectors: [['#debts-view']],
+    title: 'IOUs Page',
+    body: 'Track money lent to or borrowed from friends separately so your real account totals stay completely honest.',
+    waitMs: 220,
+  },
+  {
+    id: 'add-iou-modal',
+    prepare: () => {
+      actions.closeAllOverlays();
+      actions.showIOUs();
+      actions.openIOUModal();
+    },
+    mobileSelectors: [['#debt-modal .modal']],
+    desktopSelectors: [['#debt-modal .modal']],
+    title: 'Add IOU Interface',
+    body: 'Record who owes whom, the amount, due date, and notes in seconds—settled IOUs keep your history clear.',
+    preferTop: true,
+    waitMs: 240,
+  },
+  {
+    id: 'sync-dot',
+    prepare: () => {
+      actions.closeAllOverlays();
+      actions.showDashboard();
+      actions.scrollDashboardTop();
+    },
+    mobileSelectors: [['#sync-status-btn']],
+    desktopSelectors: [['#sync-status-btn']],
+    title: 'Live Sync Status',
+    body: 'This status dot shows live offline and cloud sync health with Yoriko Cloud—green means everything is backed up.',
+    waitMs: 220,
+  },
+  {
+    id: 'manual-sync',
+    prepare: () => {
+      actions.closeAllOverlays();
+      actions.showDashboard();
+      actions.scrollDashboardTop();
+    },
+    mobileSelectors: [['#resync-btn']],
+    desktopSelectors: [['#resync-btn']],
+    title: 'Manual Sync',
+    body: 'Tap this reload button anytime to trigger an immediate manual sync for extra peace of mind.',
+    waitMs: 120,
+  },
+  {
+    id: 'sidebar-toggle',
+    prepare: () => {
+      actions.closeAllOverlays();
+      actions.showDashboard();
+      actions.scrollDashboardTop();
+    },
+    mobileSelectors: [['#sidebar-toggle']],
+    desktopSelectors: [['#sidebar-toggle']],
+    title: 'Sidebar Menu',
+    body: 'Open the sidebar menu here for quick access to every Yoriko tool and setting.',
+    waitMs: 120,
+  },
+  {
+    id: 'sidebar-drawer',
+    prepare: () => {
+      actions.closeAllOverlays();
+      actions.showDashboard();
+      actions.openSidebar();
+    },
+    mobileSelectors: [['#sidebar']],
+    desktopSelectors: [['#sidebar']],
+    title: 'Inside the Sidebar',
+    body: 'Everything organized in one drawer:',
+    list: [
+      ['Dashboard', 'Overview, accounts, charts & history'],
+      ['IOUs', 'Money lent to or borrowed from friends'],
+      ['Manage Wallets', 'Add, edit, and reorder accounts'],
+      ['Manage Categories', 'Customize categories and colors'],
+      ['Backup & Restore', 'Export or import offline JSON backups'],
+      ['Theme toggle', 'Switch Light or Dark mode anytime'],
+      ['Take a tour', 'Replay this walkthrough anytime'],
+    ],
+    waitMs: 280,
+  },
+  {
+    id: 'profile-avatar',
+    prepare: () => {
+      actions.closeAllOverlays();
+      actions.showDashboard();
+      actions.scrollDashboardTop();
+    },
+    mobileSelectors: [['#top-user-initials']],
+    desktopSelectors: [['#top-user-initials']],
+    title: 'Your Profile',
+    body: 'Tap your avatar in the top-right corner to edit your profile, customize themes, and check for app updates.',
+    waitMs: 220,
+  },
+  {
+    id: 'profile-tab',
+    prepare: () => {
+      actions.closeAllOverlays();
+      actions.showDashboard();
+      actions.openProfile('profile');
+      actions.setProfileTab('profile');
+    },
+    mobileSelectors: [['#profile-modal .modal']],
+    desktopSelectors: [['#profile-modal .modal']],
+    title: 'Profile Tab',
+    body: 'Update your display name, upload a custom photo, or pick one of the curated preset avatars.',
+    preferTop: true,
+    waitMs: 240,
+  },
+  {
+    id: 'preferences-updates',
+    prepare: () => {
+      actions.openProfile('preferences');
+      actions.setProfileTab('preferences');
+      actions.scrollPreferencesToUpdates();
+    },
+    mobileSelectors: [['#pref-updates-card'], ['#profile-panel-preferences']],
+    desktopSelectors: [['#pref-updates-card'], ['#profile-panel-preferences']],
+    fallbackFirstVisible: true,
+    title: 'Preferences & Updates',
+    body: 'Switch between Light/Dark mode, pick from 4 accent themes, configure reminders, and check for app updates right here.',
+    preferTop: true,
+    waitMs: 280,
   },
 ];
 
-let activeSteps = [];
 let currentStepIndex = 0;
 let tourActive = false;
 let autoCheckTimer = null;
-let scrollSettleTimer = null;
+let stepSettleTimer = null;
 let rafId = 0;
 let keyHandlerBound = false;
 let resizeHandlersBound = false;
@@ -112,24 +296,25 @@ function isElementVisible(el) {
   return rect.width > 0 && rect.height > 0;
 }
 
-function isFixedOrSticky(el) {
-  let node = el;
-  while (node && node !== document.body && node !== document.documentElement) {
-    const pos = window.getComputedStyle(node).position;
-    if (pos === 'fixed' || pos === 'sticky') return true;
-    node = node.parentElement;
-  }
-  return false;
-}
-
-function resolveTargetForStep(step) {
+function resolveTargetsForStep(step) {
   const isMobile = window.innerWidth <= 767;
-  const list = isMobile ? step.mobileSelectors : step.desktopSelectors;
-  for (const sel of list || []) {
-    const el = document.querySelector(sel);
-    if (isElementVisible(el)) return el;
+  const groups = (isMobile ? step.mobileSelectors : step.desktopSelectors) || [];
+  const targets = [];
+
+  for (const selGroup of groups) {
+    const list = Array.isArray(selGroup) ? selGroup : [selGroup];
+    for (const sel of list) {
+      const el = document.querySelector(sel);
+      if (isElementVisible(el)) {
+        targets.push(el);
+        break;
+      }
+    }
+    if (step.fallbackFirstVisible && targets.length > 0) {
+      break;
+    }
   }
-  return null;
+  return targets;
 }
 
 function getSafeTopInsetPx() {
@@ -147,7 +332,9 @@ function ensureTourElements() {
     return {
       overlay,
       backdrop: overlay.querySelector('#tour-backdrop'),
-      spotlight: overlay.querySelector('#tour-spotlight'),
+      maskSvg: overlay.querySelector('#tour-mask-svg'),
+      spot1: overlay.querySelector('#tour-spotlight'),
+      spot2: overlay.querySelector('#tour-spotlight-2'),
       card: overlay.querySelector('#tour-card'),
     };
   }
@@ -162,14 +349,26 @@ function ensureTourElements() {
 
   overlay.innerHTML = `
     <div id="tour-backdrop" class="tour-backdrop" aria-hidden="true"></div>
+    <svg id="tour-mask-svg" class="tour-mask-svg" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <mask id="tour-cutout-mask">
+          <rect x="0" y="0" width="100%" height="100%" fill="white"/>
+          <rect id="tour-cutout-1" x="0" y="0" width="0" height="0" rx="14" ry="14" fill="black"/>
+          <rect id="tour-cutout-2" x="0" y="0" width="0" height="0" rx="14" ry="14" fill="black"/>
+        </mask>
+      </defs>
+      <rect x="0" y="0" width="100%" height="100%" fill="rgba(0, 0, 0, 0.62)" mask="url(#tour-cutout-mask)"/>
+    </svg>
     <div id="tour-spotlight" class="tour-spotlight" aria-hidden="true"></div>
+    <div id="tour-spotlight-2" class="tour-spotlight hidden" aria-hidden="true"></div>
     <div id="tour-card" class="tour-card" role="document" tabindex="-1">
       <div class="tour-card-head">
-        <span id="tour-step-label" class="tour-step-label">1 / 5</span>
+        <span id="tour-step-label" class="tour-step-label">1 / 14</span>
         <button type="button" id="tour-skip-btn" class="tour-skip-btn">Skip</button>
       </div>
       <h3 id="tour-card-title" class="tour-card-title"></h3>
       <p id="tour-card-body" class="tour-card-body"></p>
+      <ul id="tour-card-list" class="tour-card-list hidden"></ul>
       <div class="tour-card-footer">
         <div id="tour-dots" class="tour-dots" aria-hidden="true"></div>
         <div class="tour-card-actions">
@@ -182,7 +381,6 @@ function ensureTourElements() {
 
   document.body.appendChild(overlay);
 
-  // Swallow background clicks so buttons behind the overlay cannot be tapped mid-tour
   overlay.querySelector('#tour-backdrop')?.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -194,7 +392,9 @@ function ensureTourElements() {
   return {
     overlay,
     backdrop: overlay.querySelector('#tour-backdrop'),
-    spotlight: overlay.querySelector('#tour-spotlight'),
+    maskSvg: overlay.querySelector('#tour-mask-svg'),
+    spot1: overlay.querySelector('#tour-spotlight'),
+    spot2: overlay.querySelector('#tour-spotlight-2'),
     card: overlay.querySelector('#tour-card'),
   };
 }
@@ -209,62 +409,105 @@ function getBorderRadiusPx(el, pad) {
   return Math.max(10, Math.round(num + pad * 0.5));
 }
 
+function computeSpotRect(el, vw, vh) {
+  const rect = el.getBoundingClientRect();
+  const pad = Math.min(rect.width, rect.height) <= 44 ? 5 : 7;
+  const top = Math.max(4, rect.top - pad);
+  const left = Math.max(4, rect.left - pad);
+  const right = Math.min(vw - 4, rect.right + pad);
+  const bottom = Math.min(vh - 4, rect.bottom + pad);
+  const width = Math.max(24, right - left);
+  const height = Math.max(24, bottom - top);
+  const rawRadius = getBorderRadiusPx(el, pad);
+  const svgRadius = rawRadius >= 999 ? Math.min(width, height) / 2 : rawRadius;
+  return { top, left, right, bottom, width, height, rawRadius, svgRadius };
+}
+
+function applySpot(spotEl, cutoutEl, box) {
+  if (!box) {
+    spotEl?.classList.add('hidden');
+    if (cutoutEl) {
+      cutoutEl.setAttribute('width', '0');
+      cutoutEl.setAttribute('height', '0');
+    }
+    return;
+  }
+  spotEl?.classList.remove('hidden');
+  spotEl.style.top = `${box.top}px`;
+  spotEl.style.left = `${box.left}px`;
+  spotEl.style.width = `${box.width}px`;
+  spotEl.style.height = `${box.height}px`;
+  spotEl.style.borderRadius = box.rawRadius >= 999 ? '999px' : `${box.rawRadius}px`;
+  if (cutoutEl) {
+    cutoutEl.setAttribute('x', String(box.left));
+    cutoutEl.setAttribute('y', String(box.top));
+    cutoutEl.setAttribute('width', String(box.width));
+    cutoutEl.setAttribute('height', String(box.height));
+    cutoutEl.setAttribute('rx', String(box.svgRadius));
+    cutoutEl.setAttribute('ry', String(box.svgRadius));
+  }
+}
+
 function positionTourElements() {
   if (!tourActive) return;
-  const entry = activeSteps[currentStepIndex];
-  if (!entry) return;
+  const step = TOUR_STEPS[currentStepIndex];
+  if (!step) return;
 
-  const target = resolveTargetForStep(entry.step) || entry.target;
-  if (!isElementVisible(target)) return;
-  entry.target = target;
-
-  const { spotlight, card } = ensureTourElements();
-  if (!spotlight || !card) return;
-
-  const rect = target.getBoundingClientRect();
+  const els = ensureTourElements();
+  const targets = resolveTargetsForStep(step);
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const pad = Math.min(rect.width, rect.height) <= 44 ? 6 : 8;
+  const cutout1 = els.maskSvg?.querySelector('#tour-cutout-1');
+  const cutout2 = els.maskSvg?.querySelector('#tour-cutout-2');
 
-  const spotTop = Math.max(4, rect.top - pad);
-  const spotLeft = Math.max(4, rect.left - pad);
-  const spotRight = Math.min(vw - 4, rect.right + pad);
-  const spotBottom = Math.min(vh - 4, rect.bottom + pad);
-  const spotW = Math.max(24, spotRight - spotLeft);
-  const spotH = Math.max(24, spotBottom - spotTop);
-  const radius = getBorderRadiusPx(target, pad);
+  const box1 = targets[0] ? computeSpotRect(targets[0], vw, vh) : null;
+  const box2 = targets[1] ? computeSpotRect(targets[1], vw, vh) : null;
 
-  spotlight.style.top = `${spotTop}px`;
-  spotlight.style.left = `${spotLeft}px`;
-  spotlight.style.width = `${spotW}px`;
-  spotlight.style.height = `${spotH}px`;
-  spotlight.style.borderRadius = radius >= 999 ? '999px' : `${radius}px`;
+  applySpot(els.spot1, cutout1, box1);
+  applySpot(els.spot2, cutout2, box2);
 
-  // Measure card after content update
+  const card = els.card;
+  if (!card) return;
   const safeTop = getSafeTopInsetPx() + 12;
   const sideMargin = 12;
   const gap = 12;
-  const cardW = card.offsetWidth || Math.min(320, vw - sideMargin * 2);
+  const cardW = card.offsetWidth || Math.min(332, vw - sideMargin * 2);
   const cardH = card.offsetHeight || 168;
 
-  const spaceBelow = vh - spotBottom - gap - sideMargin;
-  const spaceAbove = spotTop - safeTop - gap;
+  let cardTop = safeTop;
+  let cardLeft = Math.round((vw - cardW) / 2);
 
-  let cardTop;
-  if (spaceBelow >= cardH || spaceBelow >= spaceAbove) {
-    cardTop = spotBottom + gap;
-  } else {
-    cardTop = spotTop - gap - cardH;
+  if (box1 && box2) {
+    // Dual-target step: place card in the vertical gap between them if it fits, else safe band
+    const upper = box1.top <= box2.top ? box1 : box2;
+    const lower = box1.top <= box2.top ? box2 : box1;
+    const midSpace = lower.top - upper.bottom - gap * 2;
+    if (midSpace >= cardH) {
+      cardTop = upper.bottom + (lower.top - upper.bottom - cardH) / 2;
+    } else if (vh - lower.bottom - gap - sideMargin >= cardH) {
+      cardTop = lower.bottom + gap;
+    } else if (upper.top - safeTop - gap >= cardH) {
+      cardTop = upper.top - gap - cardH;
+    } else {
+      cardTop = vh - cardH - sideMargin;
+    }
+  } else if (box1) {
+    const spaceBelow = vh - box1.bottom - gap - sideMargin;
+    const spaceAbove = box1.top - safeTop - gap;
+    if (step.preferTop) {
+      cardTop = spaceAbove >= cardH ? box1.top - gap - cardH : safeTop;
+    } else if (spaceBelow >= cardH || spaceBelow >= spaceAbove) {
+      cardTop = box1.bottom + gap;
+    } else {
+      cardTop = box1.top - gap - cardH;
+    }
+    const targetCenterX = box1.left + box1.width / 2;
+    const maxLeft = Math.max(sideMargin, vw - cardW - sideMargin);
+    cardLeft = Math.min(Math.max(sideMargin, targetCenterX - cardW / 2), maxLeft);
   }
 
-  // Clamp strictly inside safe viewport band
   const maxTop = Math.max(safeTop, vh - cardH - sideMargin);
   cardTop = Math.min(Math.max(safeTop, cardTop), maxTop);
-
-  // Align card center to target center, clamped horizontally
-  const targetCenterX = spotLeft + spotW / 2;
-  const maxLeft = Math.max(sideMargin, vw - cardW - sideMargin);
-  const cardLeft = Math.min(Math.max(sideMargin, targetCenterX - cardW / 2), maxLeft);
 
   card.style.top = `${Math.round(cardTop)}px`;
   card.style.left = `${Math.round(cardLeft)}px`;
@@ -279,61 +522,54 @@ function scheduleReposition() {
 }
 
 function renderCurrentStep() {
-  const entry = activeSteps[currentStepIndex];
-  if (!entry) {
+  const step = TOUR_STEPS[currentStepIndex];
+  if (!step) {
     finishTour();
     return;
   }
 
   const { overlay, card } = ensureTourElements();
-  const total = activeSteps.length;
+  const total = TOUR_STEPS.length;
   const stepLabel = overlay.querySelector('#tour-step-label');
   const titleEl = overlay.querySelector('#tour-card-title');
   const bodyEl = overlay.querySelector('#tour-card-body');
+  const listEl = overlay.querySelector('#tour-card-list');
   const dotsEl = overlay.querySelector('#tour-dots');
   const backBtn = overlay.querySelector('#tour-back-btn');
   const nextBtn = overlay.querySelector('#tour-next-btn');
 
   if (stepLabel) stepLabel.textContent = `${currentStepIndex + 1} / ${total}`;
-  if (titleEl) titleEl.textContent = entry.step.title;
-  if (bodyEl) bodyEl.textContent = entry.step.body;
+  if (titleEl) titleEl.textContent = step.title;
+  if (bodyEl) bodyEl.textContent = step.body;
+  if (listEl) {
+    if (Array.isArray(step.list) && step.list.length > 0) {
+      listEl.innerHTML = step.list
+        .map(([label, desc]) => `<li><strong>${label}</strong> — ${desc}</li>`)
+        .join('');
+      listEl.classList.remove('hidden');
+    } else {
+      listEl.innerHTML = '';
+      listEl.classList.add('hidden');
+    }
+  }
   if (backBtn) backBtn.classList.toggle('hidden', currentStepIndex === 0);
-  if (nextBtn) nextBtn.textContent = currentStepIndex === total - 1 ? 'Done' : 'Next';
+  if (nextBtn) nextBtn.textContent = currentStepIndex === total - 1 ? 'Finish' : 'Next';
 
   if (dotsEl) {
-    dotsEl.innerHTML = activeSteps
-      .map((_, idx) => `<span class="tour-dot${idx === currentStepIndex ? ' active' : ''}"></span>`)
-      .join('');
+    dotsEl.innerHTML = '';
   }
 
-  const target = resolveTargetForStep(entry.step) || entry.target;
-  if (!isElementVisible(target)) {
-    if (currentStepIndex < total - 1) {
-      currentStepIndex += 1;
-      renderCurrentStep();
-    } else {
-      finishTour();
-    }
-    return;
-  }
-  entry.target = target;
-
-  // Scroll only non-fixed targets that sit outside the safe viewport band
-  clearTimeout(scrollSettleTimer);
-  if (!isFixedOrSticky(target)) {
-    const safeTop = getSafeTopInsetPx() + 72;
-    const safeBottom = window.innerHeight - 100;
-    const rect = target.getBoundingClientRect();
-    if (rect.top < safeTop || rect.bottom > safeBottom) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-      positionTourElements();
-      scrollSettleTimer = setTimeout(() => positionTourElements(), 260);
-      return;
-    }
+  clearTimeout(stepSettleTimer);
+  if (typeof step.prepare === 'function') {
+    step.prepare();
   }
 
-  positionTourElements();
-  card?.focus?.({ preventScroll: true });
+  const wait = step.waitMs || 180;
+  requestAnimationFrame(() => positionTourElements());
+  stepSettleTimer = setTimeout(() => {
+    positionTourElements();
+    card?.focus?.({ preventScroll: true });
+  }, wait);
 }
 
 function handleTourKeydown(e) {
@@ -341,12 +577,7 @@ function handleTourKeydown(e) {
   if (e.key === 'Escape') {
     e.preventDefault();
     finishTour();
-  } else if (e.key === 'ArrowRight' || e.key === 'Enter') {
-    // Allow focused buttons to fire normally only if it's Skip/Back
-    const active = document.activeElement;
-    if (e.key === 'Enter' && (active?.id === 'tour-skip-btn' || active?.id === 'tour-back-btn')) {
-      return;
-    }
+  } else if (e.key === 'ArrowRight') {
     e.preventDefault();
     nextTourStep();
   } else if (e.key === 'ArrowLeft') {
@@ -376,17 +607,6 @@ export function startTour({ manual = false } = {}) {
     return false;
   }
 
-  const resolved = [];
-  for (const step of TOUR_STEPS) {
-    const target = resolveTargetForStep(step);
-    if (target) {
-      resolved.push({ step, target });
-    }
-  }
-
-  if (resolved.length === 0) return false;
-
-  activeSteps = resolved;
   currentStepIndex = 0;
   tourActive = true;
 
@@ -400,7 +620,7 @@ export function startTour({ manual = false } = {}) {
 
 export function nextTourStep() {
   if (!tourActive) return;
-  if (currentStepIndex < activeSteps.length - 1) {
+  if (currentStepIndex < TOUR_STEPS.length - 1) {
     currentStepIndex += 1;
     renderCurrentStep();
   } else {
@@ -419,27 +639,26 @@ export function prevTourStep() {
 export function finishTour() {
   if (!tourActive) return;
   tourActive = false;
-  clearTimeout(scrollSettleTimer);
-  scrollSettleTimer = null;
+  clearTimeout(stepSettleTimer);
+  stepSettleTimer = null;
   if (rafId) {
     cancelAnimationFrame(rafId);
     rafId = 0;
   }
   markTourSeen();
 
+  actions.closeAllOverlays();
+  actions.showDashboard();
+  actions.scrollDashboardTop();
+
   const overlay = document.getElementById('tour-overlay');
   if (overlay) {
     overlay.classList.add('hidden');
     overlay.setAttribute('aria-hidden', 'true');
   }
-  activeSteps = [];
   currentStepIndex = 0;
 }
 
-/**
- * Handles Android hardware Back / Escape integration.
- * Returns true if the tour consumed the back action.
- */
 export function handleTourBack() {
   if (!tourActive) return false;
   if (currentStepIndex > 0) {
@@ -450,11 +669,6 @@ export function handleTourBack() {
   return true;
 }
 
-/**
- * Schedules a one-time automatic launch after login/mount and after the boot
- * intro settles (~1100ms delay so startup checks like updater.js can surface).
- * Silently aborts WITHOUT setting yoriko_tour_seen_v1 if any overlay is open.
- */
 export function scheduleAutoTour({ isBlocked, delayMs = 1100 } = {}) {
   if (typeof isBlocked === 'function') {
     isBlockedFn = isBlocked;
@@ -472,10 +686,6 @@ export function scheduleAutoTour({ isBlocked, delayMs = 1100 } = {}) {
   }, delayMs);
 }
 
-/**
- * Renders or toggles a sleek, dismissible inline micro-hint banner.
- * Always inserted strictly outside drag containers so Pointer Events stay intact.
- */
 export function syncMicroHint(anchorEl, hintId, text, condition = true, { position = 'beforebegin' } = {}) {
   const existing = document.querySelector(`.yoriko-micro-hint[data-hint-id="${hintId}"]`);
   const shouldShow = Boolean(anchorEl && condition && !isHintDismissed(hintId));

@@ -55,7 +55,8 @@ import {
   startTour,
   scheduleAutoTour,
   handleTourBack,
-  syncMicroHint
+  syncMicroHint,
+  configureTourActions
 } from './tour.js';
 
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0';
@@ -6889,6 +6890,41 @@ async function init() {
         renderAll();
       });
     }
+  });
+
+  configureTourActions({
+    closeAllOverlays: () => {
+      ['modalBackdrop', 'debt-modal', 'profile-modal', 'wallet-modal', 'category-modal', 'backup-modal', 'settle-debt-modal'].forEach((id) => {
+        closeModalElement(id);
+      });
+      if ($('sidebar')?.classList.contains('open')) toggleSidebar(false);
+    },
+    showDashboard: () => setActiveView('overview'),
+    scrollDashboardTop: () => window.scrollTo({ top: 0, behavior: 'auto' }),
+    openTransaction: () => openTransactionModal(),
+    closeTransaction: () => closeModalElement('modalBackdrop'),
+    scrollToAccounts: () => $('accounts-section-heading')?.scrollIntoView({ behavior: 'auto', block: 'start' }),
+    scrollNewCardIntoView: () => {
+      const strip = $('wallet-strip');
+      if (strip) strip.scrollLeft = strip.scrollWidth;
+    },
+    showIOUs: () => setActiveView('debts'),
+    openIOUModal: () => openDebtModal(),
+    closeIOUModal: () => closeModalElement('debt-modal'),
+    openSidebar: () => toggleSidebar(true),
+    closeSidebar: () => toggleSidebar(false),
+    openProfile: (tab = 'profile') => openProfileModal(tab),
+    setProfileTab: (tab) => setProfileTab(tab),
+    closeProfile: () => closeModalElement('profile-modal'),
+    scrollPreferencesToUpdates: () => {
+      const modal = $('profile-modal')?.querySelector('.modal');
+      const card = $('pref-updates-card');
+      if (card && !card.classList.contains('hidden')) {
+        card.scrollIntoView({ behavior: 'auto', block: 'end' });
+      } else if (modal) {
+        modal.scrollTop = modal.scrollHeight;
+      }
+    },
   });
 
   $('sidebar-tour-btn')?.addEventListener('click', () => {

@@ -103,6 +103,7 @@ export function renderUserAvatar(el, { avatar = '', name = 'U' } = {}) {
 
   if (isValidImageAvatar(clean)) {
     const img = document.createElement('img');
+    img.referrerPolicy = 'no-referrer';
     img.src = clean;
     img.alt = name ? `${name}'s avatar` : 'User avatar';
     img.className = 'user-avatar-img';

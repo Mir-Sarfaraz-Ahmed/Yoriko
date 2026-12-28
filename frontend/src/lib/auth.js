@@ -122,7 +122,15 @@ export async function signInWithGoogle() {
     nonce: rawNonce
   });
   if (error) throw error;
-  return data;
+  return {
+    ...data,
+    nativeProfile: loginRes?.result?.profile
+      ? {
+          name: loginRes.result.profile.name || '',
+          imageUrl: loginRes.result.profile.imageUrl || ''
+        }
+      : null
+  };
 }
 
 export async function requestPasswordReset(email) {

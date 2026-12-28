@@ -534,12 +534,64 @@ function toOccurredAtIso(dateStr) {
   return Number.isNaN(local.getTime()) ? new Date().toISOString() : local.toISOString();
 }
 
-function getDisplayName() {
+function getGoogleIdentityData(user) {
+  if (!user || !Array.isArray(user.identities)) return null;
+  const googleId = user.identities.find((i) => i && i.provider === 'google');
+  return googleId?.identity_data || null;
+}
+
+function cleanProfileString(val) {
+  if (typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  if (!trimmed || trimmed === 'null' || trimmed === 'undefined') return '';
+  return trimmed;
+}
+
+function getGoogleProfileName(user, nativeProfile = null) {
+  const meta = user?.user_metadata || {};
+  const idData = getGoogleIdentityData(user) || {};
   return (
-    state.profile?.display_name ||
-    state.profile?.full_name ||
-    state.session?.user?.user_metadata?.full_name ||
-    (state.session?.user?.email ? state.session.user.email.split('@')[0] : null) ||
+    cleanProfileString(meta.full_name) ||
+    cleanProfileString(meta.name) ||
+    cleanProfileString(idData.full_name) ||
+    cleanProfileString(idData.name) ||
+    cleanProfileString(nativeProfile?.name) ||
+    ''
+  );
+}
+
+function getGoogleProfileAvatar(user, nativeProfile = null) {
+  const meta = user?.user_metadata || {};
+  const idData = getGoogleIdentityData(user) || {};
+  return (
+    cleanProfileString(meta.avatar_url) ||
+    cleanProfileString(meta.picture) ||
+    cleanProfileString(idData.avatar_url) ||
+    cleanProfileString(idData.picture) ||
+    cleanProfileString(nativeProfile?.imageUrl) ||
+    ''
+  );
+}
+
+function getDisplayName() {
+  const user = state.session?.user || null;
+  const emailPrefix = user?.email ? user.email.split('@')[0] : '';
+  const googleName = getGoogleProfileName(user, state.googleProfile);
+  const savedDisplayName = cleanProfileString(state.profile?.display_name);
+
+  // If saved display_name is non-empty and not just the default email prefix when a real Google name exists, keep it
+  if (
+    savedDisplayName &&
+    (!googleName || savedDisplayName.toLowerCase() !== emailPrefix.toLowerCase())
+  ) {
+    return savedDisplayName;
+  }
+
+  return (
+    cleanProfileString(state.profile?.full_name) ||
+    googleName ||
+    savedDisplayName ||
+    emailPrefix ||
     'Yoriko User'
   );
 }
@@ -567,9 +619,10 @@ async function refreshFromDexie() {
   state.pendingCount = local.pendingCount;
 
   // Hydrate avatar from local cache first, then reconcile with profile / auth metadata
+  state.avatar = cleanProfileString(state.avatar);
   const remoteAvatar =
-    state.profile?.avatar_url ||
-    state.session?.user?.user_metadata?.avatar_url ||
+    cleanProfileString(state.profile?.avatar_url) ||
+    getGoogleProfileAvatar(state.session?.user, state.googleProfile) ||
     '';
   if (!state.avatar && remoteAvatar) {
     state.avatar = remoteAvatar;
@@ -1174,6 +1227,7 @@ async function handleGoogleSignIn() {
     if (data?.session?.user) {
       state.session = data.session;
       state.user = data.session.user;
+      state.googleProfile = data.nativeProfile || null;
       $('auth-form').reset();
       await bootstrapSignedInSession();
     }

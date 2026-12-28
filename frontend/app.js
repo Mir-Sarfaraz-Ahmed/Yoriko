@@ -4536,7 +4536,7 @@ function setActiveView(view) {
     syncMobileDockFromScroll();
   }
   const pageTitle = $('pageTitle');
-  if (pageTitle) pageTitle.textContent = isDebts ? 'Friends & IOUs' : 'Overview';
+  if (pageTitle) pageTitle.textContent = isDebts ? 'IOUs' : '';
 
   if (isDebts) {
     renderDebtsSummaryAndView();
@@ -4585,6 +4585,15 @@ function clearMobileDockSpyPause() {
   mobileDockSpyPausedUntil = 0;
 }
 
+function isAtAccountsHeading() {
+  const el = $('accounts-section-heading');
+  if (!el) return false;
+  const topbar = document.querySelector('.topbar');
+  const topbarBottom = topbar ? topbar.getBoundingClientRect().bottom : 64;
+  const top = el.getBoundingClientRect().top;
+  return top >= topbarBottom - 40 && top <= topbarBottom + 160;
+}
+
 function syncMobileDockFromScroll() {
   const dock = $('mobile-nav-dock');
   if (!dock) return;
@@ -4617,12 +4626,11 @@ function syncMobileDockFromScroll() {
 
   const focalY = window.innerHeight * 0.38;
   const txEl = $('transactions');
-  const iouEl = $('overview-iou-panel');
 
   if (txEl && txEl.getBoundingClientRect().top <= focalY) {
     updateMobileDockActive('history');
-  } else if (iouEl && iouEl.getBoundingClientRect().top <= focalY) {
-    updateMobileDockActive('ious');
+  } else if (isAtAccountsHeading()) {
+    updateMobileDockActive('wallets');
   } else {
     updateMobileDockActive('overview');
   }
@@ -6398,7 +6406,51 @@ function bindEvents() {
     btn.addEventListener('click', () => setTransactionType(btn.dataset.type));
   });
 
-  $('periodSelect').addEventListener('change', () => renderBarChart(getScopedTransactions(getEffectiveTransactions())));
+  const periodInput = $('periodSelect');
+  const periodWrap = $('period-dropdown');
+  const periodTrigger = $('period-trigger');
+  const periodLabel = $('period-trigger-label');
+  const periodMenu = $('period-menu');
+
+  const closePeriodMenu = () => {
+    if (!periodMenu || !periodTrigger) return;
+    periodMenu.classList.add('hidden');
+    periodTrigger.setAttribute('aria-expanded', 'false');
+  };
+
+  if (periodTrigger && periodMenu && periodInput) {
+    periodTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = periodMenu.classList.contains('hidden');
+      periodMenu.classList.toggle('hidden', !willOpen);
+      periodTrigger.setAttribute('aria-expanded', String(willOpen));
+    });
+
+    periodMenu.addEventListener('click', (e) => {
+      const opt = e.target.closest('.custom-select-option[data-value]');
+      if (!opt) return;
+      const value = opt.dataset.value || 'all';
+      periodInput.value = value;
+      if (periodLabel) periodLabel.textContent = value === 'month' ? 'This month' : 'All time';
+      periodMenu.querySelectorAll('.custom-select-option').forEach((el) => {
+        const selected = el.dataset.value === value;
+        el.classList.toggle('active', selected);
+        el.setAttribute('aria-selected', String(selected));
+      });
+      closePeriodMenu();
+      renderBarChart(getScopedTransactions(getEffectiveTransactions()));
+    });
+
+    document.addEventListener('click', (e) => {
+      if (periodWrap && !periodWrap.contains(e.target)) closePeriodMenu();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closePeriodMenu();
+    });
+  }
+
+  periodInput?.addEventListener('change', () => renderBarChart(getScopedTransactions(getEffectiveTransactions())));
   $('searchInput').addEventListener('input', () => {
     state.visibleTxLimit = 15;
     renderTransactionsTable(getScopedTransactions(getEffectiveTransactions()));
@@ -6500,8 +6552,21 @@ function bindEvents() {
     }
 
     if (action === 'wallets') {
+      if (state.activeView !== 'overview') {
+        setActiveView('overview');
+        updateMobileDockActive('wallets');
+        pauseMobileDockSpy(550);
+        requestAnimationFrame(() => $('accounts-section-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        return;
+      }
+      if (isAtAccountsHeading()) {
+        updateMobileDockActive('wallets');
+        openWalletModal();
+        return;
+      }
       updateMobileDockActive('wallets');
-      openWalletModal();
+      pauseMobileDockSpy(550);
+      $('accounts-section-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
 
@@ -6516,14 +6581,23 @@ function bindEvents() {
       return;
     }
 
-    // overview
+    // overview / Dashboard
     const alreadyOverview = state.activeView === 'overview';
-    setActiveView('overview');
-    updateMobileDockActive('overview');
-    if (alreadyOverview) {
+    if (!alreadyOverview) {
+      setActiveView('overview');
+      updateMobileDockActive('overview');
       pauseMobileDockSpy(550);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
     }
+    const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    if (scrollY <= 24 && lastMobileDockTab === 'overview') {
+      toggleSidebar(true);
+      return;
+    }
+    updateMobileDockActive('overview');
+    pauseMobileDockSpy(550);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
   initMobileDockScrollSpy();

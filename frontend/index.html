@@ -320,11 +320,11 @@
       <nav class="main-nav" aria-label="Main navigation">
         <a class="nav-link active" href="#overview" data-section="overview" id="nav-overview-link">
           <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
-          Overview
+          Dashboard
         </a>
         <button type="button" class="nav-link nav-btn" id="nav-debts-btn" data-section="debts">
           <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
-          Friends / IOUs
+          IOUs
         </button>
         <button type="button" class="nav-link nav-btn" id="sidebar-manage-wallets-btn">
           <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20"/></svg></span>
@@ -388,7 +388,7 @@
             <polyline class="sidebar-chevron" points="16 9 13 12 16 15"/>
           </svg>
         </button>
-        <div class="breadcrumb"><strong id="pageTitle">Overview</strong></div>
+        <div class="breadcrumb"><strong id="pageTitle"></strong></div>
         <div class="topbar-actions">
           <div class="sync-status-wrap" id="sync-status-wrap">
             <button
@@ -428,7 +428,7 @@
       <section class="page-heading">
         <div>
           <p class="eyebrow" id="greetingDate">TUESDAY, DECEMBER 1</p>
-          <h1>Welcome back, <span id="greeting-name">there</span></h1>
+          <h1>Welcome <span id="greeting-name">there</span></h1>
           <button type="button" class="iou-summary-pill" id="dashboard-iou-pill" title="Open Friends & IOUs">
             <span class="iou-pill-label">IOUs:</span>
             <span class="iou-pill-receive" id="dash-iou-receive">Receive ₹0</span>
@@ -441,8 +441,8 @@
 
       <!-- Apple-Wallet Physical Card Carousel -->
       <section class="wallet-strip-section" id="wallets" aria-label="Wallets and accounts">
-        <div class="wallet-strip-header">
-          <span class="side-label">WALLETS &amp; ACCOUNTS</span>
+        <div class="wallet-strip-header" id="accounts-section-heading">
+          <span class="side-label">Accounts</span>
           <div class="wallet-strip-controls">
             <button type="button" class="wallet-scroll-btn" id="wallet-scroll-left" aria-label="Scroll wallets left" title="Scroll left">‹</button>
             <button type="button" class="wallet-scroll-btn" id="wallet-scroll-right" aria-label="Scroll wallets right" title="Scroll right">›</button>
@@ -488,7 +488,23 @@
         <article class="panel spending-panel">
           <div class="panel-heading">
             <div><h2>Cash flow</h2><p class="muted">Income vs. expenses</p></div>
-            <select class="select-control" id="periodSelect" aria-label="Chart period"><option value="all">All time</option><option value="month">This month</option></select>
+            <div class="custom-select-wrap" id="period-dropdown">
+              <input type="hidden" id="periodSelect" value="all">
+              <button type="button" class="select-control custom-select-trigger" id="period-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="period-menu" aria-label="Chart period">
+                <span id="period-trigger-label">All time</span>
+                <svg class="custom-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <ul class="custom-select-menu hidden" id="period-menu" role="listbox" aria-label="Chart period options">
+                <li class="custom-select-option active" role="option" data-value="all" aria-selected="true">
+                  <span>All time</span>
+                  <svg class="option-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                </li>
+                <li class="custom-select-option" role="option" data-value="month" aria-selected="false">
+                  <span>This month</span>
+                  <svg class="option-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                </li>
+              </ul>
+            </div>
           </div>
           <div class="chart-legend">
             <span><i class="legend-dot income-dot"></i> Income</span>
@@ -515,30 +531,6 @@
           </div>
           <div class="category-legend" id="categoryLegend"></div>
         </article>
-      </section>
-
-      <section class="panel overview-iou-panel" id="overview-iou-panel" aria-label="IOUs summary">
-        <div class="panel-heading">
-          <div>
-            <h2>IOUs</h2>
-            <p class="muted">Lent &amp; borrowed balances</p>
-          </div>
-          <div class="overview-iou-actions">
-            <button type="button" class="secondary-button compact-btn" id="overview-add-iou-btn">＋ Add</button>
-            <button type="button" class="text-button" id="overview-view-all-ious">View all <span>→</span></button>
-          </div>
-        </div>
-        <div class="overview-iou-stats">
-          <div class="overview-iou-stat receive">
-            <span>To Receive (Lent)</span>
-            <strong id="ov-iou-receive">₹0.00</strong>
-          </div>
-          <div class="overview-iou-stat pay">
-            <span>To Pay (Borrowed)</span>
-            <strong id="ov-iou-pay">₹0.00</strong>
-          </div>
-        </div>
-        <div class="overview-iou-friends" id="overview-iou-friends"></div>
       </section>
 
       <section class="panel transactions-panel" id="transactions">
@@ -636,7 +628,7 @@
             <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>
           </svg>
         </span>
-        <span class="mob-nav-label">Overview</span>
+        <span class="mob-nav-label">Dashboard</span>
         <span class="mob-nav-dot" aria-hidden="true"></span>
       </button>
 

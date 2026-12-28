@@ -2805,6 +2805,106 @@ body.scroll-locked .topbar {
   border-color: rgba(2, 132, 199, 0.22);
 }
 
+.wallet-card:not(.all-card) .wallet-badge {
+  background: color-mix(in srgb, var(--wallet-accent, var(--accent)) 14%, transparent);
+  color: color-mix(in srgb, var(--wallet-accent, var(--accent)) 78%, #ffffff);
+  border-color: color-mix(in srgb, var(--wallet-accent, var(--accent)) 30%, transparent);
+}
+
+:root[data-theme="light"] .wallet-card:not(.all-card) .wallet-badge {
+  background: color-mix(in srgb, var(--wallet-accent, var(--accent)) 12%, transparent);
+  color: color-mix(in srgb, var(--wallet-accent, var(--accent)) 76%, #000000);
+  border-color: color-mix(in srgb, var(--wallet-accent, var(--accent)) 28%, transparent);
+}
+
+#accounts-section-heading,
+#transactions {
+  scroll-margin-top: calc(76px + env(safe-area-inset-top));
+}
+
+/* Custom Token-Driven Frosted Select Popover */
+.custom-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.custom-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.custom-select-chevron {
+  color: var(--muted);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
+  flex-shrink: 0;
+}
+
+.custom-select-trigger[aria-expanded="true"] .custom-select-chevron {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.custom-select-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 148px;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--modal-bg);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--specular), 0 16px 36px rgba(0, 0, 0, 0.32);
+  z-index: 25;
+}
+
+.custom-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.custom-select-option:hover {
+  background: var(--accent-soft);
+}
+
+.custom-select-option.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.custom-select-option .option-check {
+  opacity: 0;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.custom-select-option.active .option-check {
+  opacity: 1;
+}
+
 .wallet-type-tag {
   font-size: 9px;
   font-weight: 600;

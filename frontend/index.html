@@ -1171,6 +1171,14 @@
             <button type="button" class="secondary-button" id="cancel-profile-modal">Cancel</button>
             <button type="submit" class="primary-button">Save changes <span>→</span></button>
           </div>
+
+          <div class="profile-danger-zone">
+            <div class="profile-danger-copy">
+              <strong>Danger Zone</strong>
+              <span>Schedule permanent account &amp; cloud data deletion (30-day grace period).</span>
+            </div>
+            <button type="button" class="danger-outline-btn" id="open-delete-account-btn">Delete Account</button>
+          </div>
         </div>
 
         <div class="profile-panel hidden" id="profile-panel-preferences" role="tabpanel" aria-labelledby="profile-tab-preferences">
@@ -1548,6 +1556,81 @@
             <button type="button" id="update-skip-btn" class="update-skip-btn">Skip this version</button>
           </div>
         </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 2-Step Scheduled Account Deletion Modal -->
+  <div class="modal-backdrop hidden" id="delete-account-modal" role="presentation" aria-hidden="true">
+    <section class="modal delete-account-modal" role="dialog" aria-modal="true" aria-labelledby="deleteAccountModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div>
+          <p class="eyebrow">DANGER ZONE</p>
+          <h2 id="deleteAccountModalTitle">Delete Account</h2>
+        </div>
+        <button type="button" class="icon-button" id="close-delete-account-modal" aria-label="Close delete account dialog">✕</button>
+      </div>
+
+      <div id="delete-account-step-1">
+        <ul class="delete-policy-list">
+          <li>Your account and cloud data will <strong>not</strong> be erased immediately — it remains preserved for <strong>30 days starting from tomorrow</strong>.</li>
+          <li>After the 30-day period ends, all wallets, transactions, categories, IOUs, and your account are <strong>permanently deleted</strong> from Yoriko Cloud to free storage space and cannot be recovered.</li>
+          <li>If you <strong>log back in anytime before those 30 days end</strong>, you will see the remaining countdown and logging in will <strong>cancel the deletion process</strong>.</li>
+          <li>We recommend exporting a local copy via <strong>Backup &amp; Restore</strong> first.</li>
+        </ul>
+        <p class="form-error hidden" id="delete-step1-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="delete-step1-cancel">Cancel</button>
+          <button type="button" class="danger-solid-btn" id="delete-step1-continue">Continue</button>
+        </div>
+      </div>
+
+      <div id="delete-account-step-2" class="hidden">
+        <div id="delete-verify-password-wrap" class="delete-verify-block hidden">
+          <p class="muted delete-verify-hint">Enter your Yoriko account password to verify ownership before scheduling deletion.</p>
+          <label class="form-label" for="delete-account-password">Password</label>
+          <div class="input-wrap has-toggle">
+            <span class="input-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2.5"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </span>
+            <input class="form-input" id="delete-account-password" type="password" placeholder="Enter your password" autocomplete="current-password">
+            <button type="button" class="input-toggle-btn" id="delete-password-toggle" aria-label="Show password" aria-pressed="false">
+              <svg class="eye-show" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-hide hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="delete-verify-keyword-wrap" class="delete-verify-block hidden">
+          <p class="muted delete-verify-hint">Google-linked accounts confirm via keyword instead of a password.</p>
+          <label class="form-label" for="delete-account-keyword">Type <strong>DELETE</strong> to confirm</label>
+          <input class="form-input" id="delete-account-keyword" type="text" placeholder="DELETE" autocomplete="off" autocapitalize="characters">
+        </div>
+
+        <p class="form-error hidden" id="delete-step2-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="delete-step2-back">Back</button>
+          <button type="button" class="danger-solid-btn" id="delete-step2-confirm">Confirm &amp; Schedule Deletion</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Pre-Dashboard Re-login Deletion Recovery Screen -->
+  <div class="modal-backdrop hidden recovery-backdrop" id="recovery-modal" role="presentation" aria-hidden="true">
+    <section class="modal recovery-modal" role="dialog" aria-modal="true" aria-labelledby="recoveryModalTitle">
+      <div class="modal-heading">
+        <div>
+          <p class="eyebrow">ACCOUNT RECOVERY</p>
+          <h2 id="recoveryModalTitle">Account Scheduled for Deletion</h2>
+        </div>
+      </div>
+      <p class="recovery-card-copy" id="recovery-modal-copy"></p>
+      <p class="form-error hidden" id="recovery-modal-error" role="alert"></p>
+      <div class="recovery-actions">
+        <button type="button" class="primary-button" id="recovery-cancel-deletion-btn">Continue &amp; Cancel Deletion</button>
+        <button type="button" class="secondary-button" id="recovery-signout-btn">Sign Out (Keep Scheduled)</button>
       </div>
     </section>
   </div>

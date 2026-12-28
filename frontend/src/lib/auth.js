@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { SocialLogin } from '@capgo/capacitor-social-login';
-import { requireSupabase, supabase } from './supabase.js';
+import { requireSupabase, supabase, createEphemeralAuthClient } from './supabase.js';
 
 function generateRawNonce() {
   const bytes = new Uint8Array(32);
@@ -144,6 +144,70 @@ export async function requestPasswordReset(email) {
 export async function updatePassword(newPassword) {
   const client = requireSupabase();
   const { data, error } = await client.auth.updateUser({ password: newPassword });
+  if (error) throw error;
+  return data;
+}
+
+export function hasEmailPasswordIdentity(user) {
+  return Boolean(
+    Array.isArray(user?.identities) &&
+    user.identities.some((i) => i && i.provider === 'email')
+  );
+}
+
+export async function verifyPasswordEphemeral(email, password) {
+  const tempClient = createEphemeralAuthClient();
+  const { data, error } = await tempClient.auth.signInWithPassword({
+    email: String(email || '').trim(),
+    password
+  });
+  if (error) return { ok: false, error };
+  // Never persist this ephemeral session
+  try {
+    await tempClient.auth.signOut({ scope: 'local' });
+  } catch {
+    // ignore
+  }
+  return { ok: Boolean(data?.user), error: null };
+}
+
+export async function signOutNativeGoogle() {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await SocialLogin.logout({ provider: 'google' });
+  } catch {
+    // Ignore if user was not signed in via native Google
+  }
+}
+
+export async function getPendingAccountDeletion(userId) {
+  if (!supabase || !userId || !navigator.onLine) return null;
+  try {
+    const { data, error } = await supabase
+      .from('account_deletions')
+      .select('requested_at, scheduled_for')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) {
+      // Do not lock out users on transient network errors or missing table
+      return null;
+    }
+    return data || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function requestAccountDeletion() {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc('request_account_deletion');
+  if (error) throw error;
+  return data;
+}
+
+export async function cancelAccountDeletion() {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc('cancel_account_deletion');
   if (error) throw error;
   return data;
 }

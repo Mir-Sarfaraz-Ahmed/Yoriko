@@ -28,3 +28,17 @@ export function requireSupabase() {
   }
   return supabase;
 }
+
+export function createEphemeralAuthClient() {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase is not configured.');
+  }
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: 'yoriko_ephemeral_verify'
+    }
+  });
+}

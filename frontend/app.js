@@ -10,7 +10,13 @@ import {
   onAuthStateChange,
   signInWithGoogle,
   requestPasswordReset,
-  updatePassword
+  updatePassword,
+  hasEmailPasswordIdentity,
+  verifyPasswordEphemeral,
+  signOutNativeGoogle,
+  getPendingAccountDeletion,
+  requestAccountDeletion,
+  cancelAccountDeletion
 } from './src/lib/auth.js';
 import {
   newId,
@@ -1256,8 +1262,39 @@ async function handleGoogleSignIn() {
   }
 }
 
+function formatDeletionDate(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '30 days';
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+let pendingRecoveryOptions = null;
+
+function showRecoveryModal(deletionRow, options = {}) {
+  pendingRecoveryOptions = options;
+  const msLeft = new Date(deletionRow.scheduled_for).getTime() - Date.now();
+  const daysLeft = Math.min(30, Math.max(1, Math.ceil(msLeft / 86400000)));
+  const formattedDate = formatDeletionDate(deletionRow.scheduled_for);
+  const copyEl = $('recovery-modal-copy');
+  if (copyEl) {
+    copyEl.textContent = `Your data will be permanently deleted in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} (on ${formattedDate}). Logging in will cancel the deletion process and restore your account.`;
+  }
+  $('recovery-modal-error')?.classList.add('hidden');
+  openModalElement('recovery-modal');
+}
+
 async function bootstrapSignedInSession(options = {}) {
-  const { fromIntro = false } = options;
+  const { fromIntro = false, skipDeletionCheck = false } = options;
+  const userId = getCurrentUserId();
+
+  if (!skipDeletionCheck && userId && navigator.onLine) {
+    const pendingDeletion = await getPendingAccountDeletion(userId);
+    if (pendingDeletion?.scheduled_for) {
+      showRecoveryModal(pendingDeletion, { fromIntro });
+      return;
+    }
+  }
+
   await refreshFromDexie();
   showAppShell({ fromIntro });
   if (fromIntro) {
@@ -1267,13 +1304,13 @@ async function bootstrapSignedInSession(options = {}) {
     maybeScheduleAutoTour();
   }
   const syncRes = await syncAndRefresh(false);
-  const userId = getCurrentUserId();
-  if (userId && syncRes?.ok) {
-    await ensureDefaultCategories(userId);
+  const activeUserId = getCurrentUserId();
+  if (activeUserId && syncRes?.ok) {
+    await ensureDefaultCategories(activeUserId);
     await refreshFromDexie();
     renderAll();
     if (navigator.onLine) {
-      await syncAll(userId, {
+      await syncAll(activeUserId, {
         onComplete: async () => {
           await refreshFromDexie();
           renderAll();
@@ -6465,6 +6502,7 @@ function bindEvents() {
   periodInput?.addEventListener('change', () => renderBarChart(getScopedTransactions(getEffectiveTransactions())));
 
   initAllCustomSelects();
+  wireAccountDeletionAndRecovery();
   $('searchInput').addEventListener('input', () => {
     state.visibleTxLimit = 15;
     renderTransactionsTable(getScopedTransactions(getEffectiveTransactions()));
@@ -6863,6 +6901,180 @@ function initAllCustomSelects() {
   });
 }
 
+// === 30-Day Scheduled Account Deletion & Recovery ===
+function wireAccountDeletionAndRecovery() {
+  const openBtn = $('open-delete-account-btn');
+  const step1 = $('delete-account-step-1');
+  const step2 = $('delete-account-step-2');
+  const step1Err = $('delete-step1-error');
+  const step2Err = $('delete-step2-error');
+  const pwWrap = $('delete-verify-password-wrap');
+  const kwWrap = $('delete-verify-keyword-wrap');
+  const pwInput = $('delete-account-password');
+  const kwInput = $('delete-account-keyword');
+  const confirmBtn = $('delete-step2-confirm');
+  const pwToggle = $('delete-password-toggle');
+
+  let requiresPassword = true;
+  let busy = false;
+
+  const setStep = (stepNum) => {
+    step1?.classList.toggle('hidden', stepNum !== 1);
+    step2?.classList.toggle('hidden', stepNum !== 2);
+    step1Err?.classList.add('hidden');
+    step2Err?.classList.add('hidden');
+    if (stepNum === 2) {
+      requiresPassword = hasEmailPasswordIdentity(state.session?.user || state.user);
+      pwWrap?.classList.toggle('hidden', !requiresPassword);
+      kwWrap?.classList.toggle('hidden', requiresPassword);
+      if (pwInput) pwInput.value = '';
+      if (kwInput) kwInput.value = '';
+      if (confirmBtn) confirmBtn.disabled = !requiresPassword;
+    }
+  };
+
+  openBtn?.addEventListener('click', () => {
+    if (!navigator.onLine) {
+      showToast('Internet connection required to schedule account deletion.', 'error');
+      return;
+    }
+    setStep(1);
+    openModalElement('delete-account-modal');
+  });
+
+  $('close-delete-account-modal')?.addEventListener('click', () => closeModalElement('delete-account-modal'));
+  $('delete-step1-cancel')?.addEventListener('click', () => closeModalElement('delete-account-modal'));
+  $('delete-step1-continue')?.addEventListener('click', () => setStep(2));
+  $('delete-step2-back')?.addEventListener('click', () => setStep(1));
+
+  pwToggle?.addEventListener('click', () => {
+    if (!pwInput) return;
+    const show = pwInput.type === 'password';
+    pwInput.type = show ? 'text' : 'password';
+    pwToggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    pwToggle.setAttribute('aria-pressed', String(show));
+    pwToggle.querySelector('.eye-show')?.classList.toggle('hidden', show);
+    pwToggle.querySelector('.eye-hide')?.classList.toggle('hidden', !show);
+  });
+
+  kwInput?.addEventListener('input', () => {
+    if (!requiresPassword && confirmBtn) {
+      confirmBtn.disabled = kwInput.value.trim() !== 'DELETE';
+    }
+  });
+
+  confirmBtn?.addEventListener('click', async () => {
+    if (busy) return;
+    step2Err?.classList.add('hidden');
+
+    if (!navigator.onLine) {
+      if (step2Err) {
+        step2Err.textContent = 'Internet connection required to schedule account deletion.';
+        step2Err.classList.remove('hidden');
+      }
+      return;
+    }
+
+    const user = state.session?.user || state.user;
+    if (!user?.email) return;
+
+    busy = true;
+    const idleText = confirmBtn.textContent;
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = 'Verifying...';
+
+    try {
+      if (requiresPassword) {
+        const pw = pwInput?.value || '';
+        if (!pw) {
+          if (step2Err) {
+            step2Err.textContent = 'Please enter your account password.';
+            step2Err.classList.remove('hidden');
+          }
+          return;
+        }
+        const check = await verifyPasswordEphemeral(user.email, pw);
+        if (!check.ok) {
+          if (step2Err) {
+            step2Err.textContent = 'Incorrect password. Please try again.';
+            step2Err.classList.remove('hidden');
+          }
+          return;
+        }
+      } else if ((kwInput?.value || '').trim() !== 'DELETE') {
+        if (step2Err) {
+          step2Err.textContent = 'Please type DELETE to confirm.';
+          step2Err.classList.remove('hidden');
+        }
+        return;
+      }
+
+      confirmBtn.textContent = 'Scheduling...';
+      await requestAccountDeletion();
+
+      const targetDate = formatDeletionDate(Date.now() + 30 * 86400000);
+      closeModalElement('delete-account-modal');
+      closeModalElement('profile-modal');
+      await clearSession(true);
+      await signOutNativeGoogle();
+      try { await signOut(); } catch (_) {}
+      showAuthView(
+        `Account scheduled for permanent deletion on ${targetDate} (30 days). Sign back in anytime before then to cancel deletion and restore your account.`,
+        'login',
+        true
+      );
+      showToast('Account deletion scheduled (30-day grace period).');
+    } catch (err) {
+      if (step2Err) {
+        step2Err.textContent = err?.message || 'Unable to schedule account deletion right now.';
+        step2Err.classList.remove('hidden');
+      }
+    } finally {
+      busy = false;
+      confirmBtn.textContent = idleText;
+      if (requiresPassword || (kwInput?.value || '').trim() === 'DELETE') {
+        confirmBtn.disabled = false;
+      }
+    }
+  });
+
+  // Pre-dashboard Recovery modal actions
+  $('recovery-cancel-deletion-btn')?.addEventListener('click', async () => {
+    const btn = $('recovery-cancel-deletion-btn');
+    const errEl = $('recovery-modal-error');
+    if (!btn) return;
+    errEl?.classList.add('hidden');
+    btn.disabled = true;
+    const idleText = btn.textContent;
+    btn.textContent = 'Restoring...';
+    try {
+      await cancelAccountDeletion();
+      closeModalElement('recovery-modal');
+      showToast('Account restored — deletion cancelled');
+      const opts = pendingRecoveryOptions || {};
+      pendingRecoveryOptions = null;
+      await bootstrapSignedInSession({ ...opts, skipDeletionCheck: true });
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err?.message || 'Could not cancel deletion. Please try again.';
+        errEl.classList.remove('hidden');
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = idleText;
+    }
+  });
+
+  $('recovery-signout-btn')?.addEventListener('click', async () => {
+    pendingRecoveryOptions = null;
+    closeModalElement('recovery-modal');
+    await clearSession(false);
+    await signOutNativeGoogle();
+    try { await signOut(); } catch (_) {}
+    showAuthView('', 'login', true);
+  });
+}
+
 async function init() {
   applyThemeAndAccent(state.theme, state.accent);
   if (isNativePlatform()) {
@@ -7164,6 +7376,7 @@ function closeTopmostOverlayForBack() {
   // 2. Open modal / bottom sheet
   const openModal = getOpenModalBackdrop();
   if (openModal) {
+    if (openModal.id === 'recovery-modal') return true;
     if (openModal.id === 'update-modal') closeUpdateSheet();
     else closeModalElement(openModal.id);
     return true;

@@ -8833,6 +8833,127 @@ html.native-android #category-list::-webkit-scrollbar {
   color: var(--text);
 }
 
+/* === Account Deletion Danger Zone & Recovery Modal === */
+.profile-danger-zone {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.profile-danger-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.profile-danger-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--red, #ff453a);
+}
+
+.profile-danger-copy span {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.danger-outline-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--red, #ff453a) 45%, transparent);
+  background: color-mix(in srgb, var(--red, #ff453a) 10%, transparent);
+  color: var(--red, #ff453a);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.danger-outline-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red, #ff453a) 18%, transparent);
+  border-color: var(--red, #ff453a);
+}
+
+.danger-solid-btn {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: 0;
+  background: var(--red, #ff453a);
+  color: #ffffff;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 160ms ease, transform 120ms ease;
+}
+
+.danger-solid-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.danger-solid-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.delete-policy-list {
+  margin: 0 0 14px;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.delete-policy-list strong {
+  color: var(--text);
+}
+
+.delete-verify-block {
+  margin-bottom: 12px;
+}
+
+.delete-verify-hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.recovery-backdrop {
+  z-index: 60;
+}
+
+.recovery-card-copy {
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.recovery-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.recovery-actions button {
+  width: 100%;
+  justify-content: center;
+}
+
 :root[data-theme="light"] .tour-card {
   background: var(--modal-bg);
   box-shadow: var(--specular), 0 18px 42px rgba(15, 23, 42, 0.18);

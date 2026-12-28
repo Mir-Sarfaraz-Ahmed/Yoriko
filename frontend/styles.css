@@ -1581,12 +1581,16 @@ body.intro-locking {
   transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
 }
 
-.auth-google-btn:hover:not(:disabled) {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
+@media (hover: hover) {
+  .auth-google-btn:hover:not(:disabled) {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+  }
 }
 
 .auth-google-btn:active:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
   transform: scale(0.99);
 }
 

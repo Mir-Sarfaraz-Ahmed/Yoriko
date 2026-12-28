@@ -91,7 +91,8 @@ export async function signInWithGoogle() {
   await SocialLogin.initialize({
     google: {
       webClientId,
-      nonce: hashedNonce
+      nonce: hashedNonce,
+      skipAuthOnlyAuthorizationAfterSignIn: true
     }
   });
 
@@ -100,7 +101,6 @@ export async function signInWithGoogle() {
     loginRes = await SocialLogin.login({
       provider: 'google',
       options: {
-        scopes: ['email', 'profile'],
         nonce: hashedNonce
       }
     });

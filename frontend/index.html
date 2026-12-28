@@ -1152,7 +1152,6 @@
                 <span>Upload Photo</span>
               </label>
               <button type="button" class="text-button profile-remove-btn hidden" id="profile-avatar-remove">Remove</button>
-              <span class="profile-upload-hint">Auto-cropped 256×256 · Works offline</span>
             </div>
           </div>
 
@@ -1175,7 +1174,21 @@
         </div>
 
         <div class="profile-panel hidden" id="profile-panel-preferences" role="tabpanel" aria-labelledby="profile-tab-preferences">
-          <div class="profile-theme-section" style="margin-top:0;">
+          <div class="profile-mode-section">
+            <span class="form-label" style="margin:0 0 8px;">Appearance</span>
+            <div class="sidebar-mode-switch pref-mode-switch" id="pref-mode-switch" role="group" aria-label="Appearance mode" data-mode="dark">
+              <span class="sidebar-mode-thumb" aria-hidden="true"></span>
+              <button type="button" class="sidebar-mode-btn" id="pref-mode-light" data-mode-choice="light" aria-pressed="false">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                <span>Light</span>
+              </button>
+              <button type="button" class="sidebar-mode-btn active" id="pref-mode-dark" data-mode-choice="dark" aria-pressed="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <span>Dark</span>
+              </button>
+            </div>
+          </div>
+          <div class="profile-theme-section">
             <span class="form-label" style="margin:0 0 10px;">App Theme</span>
             <div class="profile-theme-grid" id="profile-theme-grid" role="radiogroup" aria-label="App theme">
               <button type="button" class="theme-card active" data-theme-choice="crimson" role="radio" aria-checked="true">

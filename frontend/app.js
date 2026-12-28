@@ -478,6 +478,13 @@ function applyThemeAndAccent(themeMode, accentColor) {
   $('mode-btn-light')?.setAttribute('aria-pressed', String(isLight));
   $('mode-btn-dark')?.setAttribute('aria-pressed', String(!isLight));
 
+  const prefModeSwitch = $('pref-mode-switch');
+  if (prefModeSwitch) prefModeSwitch.dataset.mode = theme;
+  $('pref-mode-light')?.classList.toggle('active', isLight);
+  $('pref-mode-dark')?.classList.toggle('active', !isLight);
+  $('pref-mode-light')?.setAttribute('aria-pressed', String(isLight));
+  $('pref-mode-dark')?.setAttribute('aria-pressed', String(!isLight));
+
   const toggleLabel = isLight ? 'Switch to dark mode' : 'Switch to light mode';
   ['landing-theme-toggle', 'auth-theme-toggle'].forEach((id) => {
     const btn = $(id);
@@ -5446,14 +5453,18 @@ function bindEvents() {
   wirePasswordToggle('auth-password', 'auth-password-toggle');
   wirePasswordToggle('auth-confirm-password', 'auth-confirm-password-toggle');
 
-  $('sidebar-mode-switch')?.addEventListener('click', (e) => {
-    const btn = e.target.closest('.sidebar-mode-btn[data-mode-choice]');
-    if (!btn) return;
-    const nextTheme = btn.dataset.modeChoice === 'light' ? 'light' : 'dark';
-    if (nextTheme !== state.theme) {
-      persistThemePreference(nextTheme, state.accent);
-    }
-  });
+  const bindModeSwitch = (id) => {
+    $(id)?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.sidebar-mode-btn[data-mode-choice]');
+      if (!btn) return;
+      const nextTheme = btn.dataset.modeChoice === 'light' ? 'light' : 'dark';
+      if (nextTheme !== state.theme) {
+        persistThemePreference(nextTheme, state.accent);
+      }
+    });
+  };
+  bindModeSwitch('sidebar-mode-switch');
+  bindModeSwitch('pref-mode-switch');
   $('landing-theme-toggle')?.addEventListener('click', () => {
     const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
     persistThemePreference(nextTheme, state.accent);
@@ -6451,6 +6462,8 @@ function bindEvents() {
   }
 
   periodInput?.addEventListener('change', () => renderBarChart(getScopedTransactions(getEffectiveTransactions())));
+
+  initAllCustomSelects();
   $('searchInput').addEventListener('input', () => {
     state.visibleTxLimit = 15;
     renderTransactionsTable(getScopedTransactions(getEffectiveTransactions()));
@@ -6616,6 +6629,236 @@ function bindEvents() {
     if (document.visibilityState === 'visible' && navigator.onLine && state.pendingCount > 0) {
       void syncAndRefresh(false);
     }
+  });
+}
+
+// === Unified Portal Custom Dropdown System ===
+let activeYdDropdown = null;
+const ydSelectSyncMap = new WeakMap();
+
+function closeActiveYdDropdown() {
+  if (!activeYdDropdown) return;
+  const { trigger, menu, cleanup } = activeYdDropdown;
+  activeYdDropdown = null;
+  trigger.setAttribute('aria-expanded', 'false');
+  cleanup();
+  menu.remove();
+}
+
+function positionYdMenu(trigger, menu) {
+  const rect = trigger.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const edge = 12;
+  const gap = 6;
+  const minW = Math.max(rect.width, 152);
+  const maxW = vw - edge * 2;
+  const menuW = Math.min(minW, maxW);
+
+  menu.style.width = `${menuW}px`;
+  const menuH = Math.min(menu.scrollHeight || 200, 240);
+
+  const spaceBelow = vh - rect.bottom - edge - gap;
+  const spaceAbove = rect.top - edge - gap;
+  const flipUp = spaceBelow < menuH && spaceAbove > spaceBelow;
+
+  let left = rect.left;
+  if (left + menuW > vw - edge) left = vw - edge - menuW;
+  if (left < edge) left = edge;
+
+  menu.style.left = `${left}px`;
+  menu.classList.toggle('is-flipped', flipUp);
+
+  if (flipUp) {
+    menu.style.top = 'auto';
+    menu.style.bottom = `${vh - rect.top + gap}px`;
+  } else {
+    menu.style.bottom = 'auto';
+    menu.style.top = `${rect.bottom + gap}px`;
+  }
+}
+
+function syncCustomSelect(selectEl) {
+  if (!selectEl) return;
+  const fn = ydSelectSyncMap.get(selectEl);
+  if (fn) fn();
+}
+
+function enhanceCustomSelect(selectEl) {
+  if (!selectEl || selectEl.dataset.ydEnhanced === '1') return;
+  selectEl.dataset.ydEnhanced = '1';
+
+  const isFullWidth = selectEl.classList.contains('form-input') || selectEl.classList.contains('wallet-input');
+  const wrap = document.createElement('div');
+  wrap.className = `yd-select-wrap${isFullWidth ? ' is-full' : ''}`;
+
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = `${selectEl.className} yd-trigger`;
+  trigger.setAttribute('role', 'combobox');
+  trigger.setAttribute('aria-haspopup', 'listbox');
+  trigger.setAttribute('aria-expanded', 'false');
+  const labelAttr = selectEl.getAttribute('aria-label');
+  if (labelAttr) trigger.setAttribute('aria-label', labelAttr);
+
+  const labelSpan = document.createElement('span');
+  labelSpan.className = 'yd-trigger-label';
+  const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  chevron.setAttribute('viewBox', '0 0 24 24');
+  chevron.setAttribute('fill', 'none');
+  chevron.setAttribute('stroke', 'currentColor');
+  chevron.setAttribute('stroke-width', '2');
+  chevron.setAttribute('stroke-linecap', 'round');
+  chevron.setAttribute('stroke-linejoin', 'round');
+  chevron.setAttribute('aria-hidden', 'true');
+  chevron.classList.add('yd-chevron');
+  const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+  poly.setAttribute('points', '6 9 12 15 18 9');
+  chevron.appendChild(poly);
+
+  trigger.append(labelSpan, chevron);
+
+  const parent = selectEl.parentNode;
+  if (!parent) return;
+  parent.insertBefore(wrap, selectEl);
+  wrap.appendChild(selectEl);
+  wrap.appendChild(trigger);
+  selectEl.classList.add('yd-select-hidden');
+  selectEl.tabIndex = -1;
+
+  const syncLabel = () => {
+    const opt = selectEl.options[selectEl.selectedIndex];
+    labelSpan.textContent = opt ? opt.textContent : '';
+    trigger.disabled = selectEl.disabled;
+  };
+  ydSelectSyncMap.set(selectEl, syncLabel);
+  syncLabel();
+
+  selectEl.addEventListener('change', syncLabel);
+
+  const mo = new MutationObserver(syncLabel);
+  mo.observe(selectEl, { childList: true, characterData: true, subtree: true, attributes: true });
+
+  const openMenu = () => {
+    if (selectEl.disabled) return;
+    if (activeYdDropdown && activeYdDropdown.trigger === trigger) {
+      closeActiveYdDropdown();
+      return;
+    }
+    closeActiveYdDropdown();
+
+    const menu = document.createElement('ul');
+    menu.className = 'yd-portal-menu';
+    menu.setAttribute('role', 'listbox');
+    if (labelAttr) menu.setAttribute('aria-label', `${labelAttr} options`);
+
+    const opts = Array.from(selectEl.options);
+    let focusedIdx = Math.max(0, selectEl.selectedIndex);
+
+    opts.forEach((opt, idx) => {
+      const li = document.createElement('li');
+      li.className = `yd-option${opt.value === selectEl.value ? ' active' : ''}`;
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', String(opt.value === selectEl.value));
+      li.dataset.value = opt.value;
+
+      const textSpan = document.createElement('span');
+      textSpan.className = 'yd-option-label';
+      textSpan.textContent = opt.textContent;
+
+      const check = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      check.setAttribute('viewBox', '0 0 24 24');
+      check.setAttribute('fill', 'none');
+      check.setAttribute('stroke', 'currentColor');
+      check.setAttribute('stroke-width', '2.4');
+      check.setAttribute('stroke-linecap', 'round');
+      check.setAttribute('stroke-linejoin', 'round');
+      check.setAttribute('aria-hidden', 'true');
+      check.classList.add('yd-option-check');
+      const cp = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      cp.setAttribute('points', '20 6 9 17 4 12');
+      check.appendChild(cp);
+
+      li.append(textSpan, check);
+      li.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (selectEl.value !== opt.value) {
+          selectEl.value = opt.value;
+          selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+        } else {
+          syncLabel();
+        }
+        closeActiveYdDropdown();
+      });
+      if (idx === focusedIdx) li.classList.add('is-focused');
+      menu.appendChild(li);
+    });
+
+    document.body.appendChild(menu);
+    positionYdMenu(trigger, menu);
+    trigger.setAttribute('aria-expanded', 'true');
+
+    const activeItem = menu.querySelector('.yd-option.active');
+    if (activeItem) activeItem.scrollIntoView({ block: 'nearest' });
+
+    const onOutside = (e) => {
+      if (!menu.contains(e.target) && !trigger.contains(e.target)) closeActiveYdDropdown();
+    };
+    const onScroll = (e) => {
+      if (menu.contains(e.target)) return;
+      closeActiveYdDropdown();
+    };
+    const onResize = () => closeActiveYdDropdown();
+    const onKey = (e) => {
+      const items = Array.from(menu.querySelectorAll('.yd-option'));
+      if (!items.length) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeActiveYdDropdown();
+        trigger.focus();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        focusedIdx = (focusedIdx + 1) % items.length;
+        items.forEach((el, i) => el.classList.toggle('is-focused', i === focusedIdx));
+        items[focusedIdx].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        focusedIdx = (focusedIdx - 1 + items.length) % items.length;
+        items.forEach((el, i) => el.classList.toggle('is-focused', i === focusedIdx));
+        items[focusedIdx].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        items[focusedIdx]?.click();
+      }
+    };
+
+    window.setTimeout(() => document.addEventListener('pointerdown', onOutside), 0);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
+    document.addEventListener('keydown', onKey);
+
+    activeYdDropdown = {
+      trigger,
+      menu,
+      cleanup: () => {
+        document.removeEventListener('pointerdown', onOutside);
+        window.removeEventListener('scroll', onScroll, true);
+        window.removeEventListener('resize', onResize);
+        document.removeEventListener('keydown', onKey);
+      }
+    };
+  };
+
+  trigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openMenu();
+  });
+}
+
+function initAllCustomSelects() {
+  ['typeFilter', 'transactionCategory', 'wallet-type', 'category-type'].forEach((id) => {
+    const el = $(id);
+    if (el && el.tagName === 'SELECT') enhanceCustomSelect(el);
   });
 }
 

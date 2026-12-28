@@ -2905,6 +2905,161 @@ body.scroll-locked .topbar {
   opacity: 1;
 }
 
+/* === Preferences Appearance Mode Switch === */
+.profile-mode-section {
+  margin-bottom: 18px;
+}
+
+.pref-mode-switch {
+  width: 100%;
+  margin: 0;
+}
+
+/* === Unified Portal Custom Dropdown System === */
+.yd-select-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  pointer-events: none !important;
+}
+
+.yd-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.yd-select-wrap.is-full {
+  display: flex;
+  width: 100%;
+}
+
+.yd-trigger {
+  width: 100%;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: none !important;
+}
+
+.yd-trigger:focus-visible {
+  outline: none;
+  border-color: var(--accent-border, var(--accent));
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.yd-trigger-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.yd-chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms ease;
+}
+
+.yd-trigger[aria-expanded="true"] .yd-chevron {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.yd-portal-menu {
+  position: fixed;
+  z-index: 120;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--modal-bg);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: var(--specular), 0 18px 42px rgba(0, 0, 0, 0.36);
+  transform-origin: top center;
+  animation: ydMenuIn 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.yd-portal-menu.is-flipped {
+  transform-origin: bottom center;
+}
+
+@keyframes ydMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.yd-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.yd-option:hover,
+.yd-option.is-focused {
+  background: var(--accent-soft);
+}
+
+.yd-option.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.yd-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.yd-option-check {
+  width: 14px;
+  height: 14px;
+  opacity: 0;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.yd-option.active .yd-option-check {
+  opacity: 1;
+}
+
 .wallet-type-tag {
   font-size: 9px;
   font-weight: 600;

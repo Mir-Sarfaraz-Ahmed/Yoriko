@@ -20,13 +20,27 @@ export const PRESET_AVATARS = [
     </svg>`
   },
   {
-    id: 'preset:wave',
-    label: 'Minimalist Wave',
+    id: 'preset:yoriichi',
+    label: 'Sun Breather',
     svg: `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect width="64" height="64" rx="32" fill="#0E1A2B"/>
-      <path d="M6 38 Q18 26 32 36 T58 34 L58 64 L6 64 Z" fill="#0A84FF" opacity="0.65"/>
-      <path d="M6 46 Q20 34 34 44 T58 42 L58 64 L6 64 Z" fill="#38BDF8" opacity="0.85"/>
-      <circle cx="44" cy="20" r="6" fill="#F5F5F7" opacity="0.9"/>
+      <defs>
+        <radialGradient id="yorBg" cx="50%" cy="42%" r="60%">
+          <stop offset="0%" stop-color="#3B0D11"/>
+          <stop offset="100%" stop-color="#0E090B"/>
+        </radialGradient>
+      </defs>
+      <rect width="64" height="64" rx="32" fill="url(#yorBg)"/>
+      <circle cx="32" cy="27" r="15" fill="#D92B2B" opacity="0.95"/>
+      <g stroke="#FDE68A" stroke-width="1.2" stroke-linecap="round" opacity="0.55">
+        <line x1="32" y1="7" x2="32" y2="11"/>
+        <line x1="15" y1="16" x2="18.5" y2="18.5"/>
+        <line x1="49" y1="16" x2="45.5" y2="18.5"/>
+      </g>
+      <path d="M12 48 Q26 30 46 28 Q35 37 22 46 Z" fill="#F97316" opacity="0.6"/>
+      <path d="M10 53 Q27 36 52 33 Q38 44 20 55 Z" fill="#EF4444" opacity="0.85"/>
+      <path d="M27 28 C27 22 37 22 37 28 L35 33 L39 42 L43 58 L21 58 L25 42 L29 33 Z" fill="#0B090C"/>
+      <path d="M25 27 L39 27 L37 29 L27 29 Z" fill="#0B090C"/>
+      <path d="M22 46 Q32 41 42 46" stroke="#F5F5F7" stroke-width="1.4" fill="none" opacity="0.5"/>
     </svg>`
   },
   {
@@ -51,36 +65,60 @@ export const PRESET_AVATARS = [
     </svg>`
   },
   {
-    id: 'preset:leaf',
-    label: 'Emerald Leaf',
+    id: 'preset:blade',
+    label: 'Katana',
     svg: `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect width="64" height="64" rx="32" fill="#0E2018"/>
-      <path d="M18 46 C18 24 34 16 48 16 C48 32 40 46 18 46 Z" fill="#30D158"/>
-      <path d="M18 46 Q32 32 44 20" stroke="#0E2018" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+      <rect width="64" height="64" rx="32" fill="#0F1117"/>
+      <path d="M12 46 Q30 14 54 16 Q36 28 18 50 Z" fill="#D92B2B" opacity="0.82"/>
+      <path d="M16 50 L25 41 L28 44 L19 53 Z" fill="#1C1917"/>
+      <path d="M18 48 L20 50 M21 45 L23 47 M24 42 L26 44" stroke="#E5E7EB" stroke-width="1.2" opacity="0.7"/>
+      <ellipse cx="27" cy="42" rx="4.6" ry="2.2" transform="rotate(-45 27 42)" fill="#F59E0B" stroke="#78350F" stroke-width="0.9"/>
+      <path d="M28.5 40.5 L50 15 L52 17 L30.5 42.5 Z" fill="#E5E7EB"/>
+      <path d="M29.8 41.2 L51 16 L51.8 16.8 L30.5 42.4 Z" fill="#9CA3AF" opacity="0.65"/>
     </svg>`
   },
   {
-    id: 'preset:horizon',
-    label: 'Amber Horizon',
+    id: 'preset:torii',
+    label: 'Kyoto Torii',
     svg: `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect width="64" height="64" rx="32" fill="#22190D"/>
-      <path d="M16 38 A16 16 0 0 1 48 38 Z" fill="#FF9F0A"/>
-      <line x1="12" y1="42" x2="52" y2="42" stroke="#FBBF24" stroke-width="2.4" stroke-linecap="round"/>
-      <line x1="18" y1="48" x2="46" y2="48" stroke="#FBBF24" stroke-width="1.8" stroke-linecap="round" opacity="0.55"/>
+      <rect width="64" height="64" rx="32" fill="#101320"/>
+      <circle cx="32" cy="24" r="13.5" fill="#F4F4F5" opacity="0.92"/>
+      <path d="M4 46 Q20 38 36 44 T60 42 L60 64 L4 64 Z" fill="#1B2034" opacity="0.9"/>
+      <path d="M12 24 Q32 28 52 24 L50 28 Q32 31 14 28 Z" fill="#DC2626"/>
+      <rect x="16" y="33" width="32" height="3.2" rx="1" fill="#B91C1C"/>
+      <rect x="20" y="28" width="4.2" height="24" fill="#DC2626"/>
+      <rect x="39.8" y="28" width="4.2" height="24" fill="#DC2626"/>
+      <rect x="30" y="28" width="4" height="5.5" fill="#111114"/>
+      <rect x="8" y="51" width="48" height="13" fill="#090B12" opacity="0.9"/>
     </svg>`
   },
   {
-    id: 'preset:crest',
-    label: 'Slate Crest',
+    id: 'preset:kitsune',
+    label: 'Kitsune Mask',
     svg: `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect width="64" height="64" rx="32" fill="#171C24"/>
-      <path d="M32 14 L48 22 V35 C48 44 40.5 50.5 32 53 C23.5 50.5 16 44 16 35 V22 Z" fill="#334155" stroke="#94A3B8" stroke-width="1.8"/>
-      <polygon points="32,22 39,34 32,44 25,34" fill="#F5F5F7" opacity="0.9"/>
+      <rect width="64" height="64" rx="32" fill="#121216"/>
+      <path d="M19 28 L16 11 L28 21 Z" fill="#F5F5F7"/>
+      <path d="M45 28 L48 11 L36 21 Z" fill="#F5F5F7"/>
+      <path d="M20 24 L18.5 14.5 L25.5 21 Z" fill="#D92B2B"/>
+      <path d="M44 24 L45.5 14.5 L38.5 21 Z" fill="#D92B2B"/>
+      <path d="M17 29 Q17 19 32 19 Q47 19 47 29 L43 42 Q38 51 32 54 Q26 51 21 42 Z" fill="#F5F5F7"/>
+      <path d="M28 24 L32 29 L36 24 L32 26 Z" fill="#D92B2B"/>
+      <path d="M21 33 Q25 30 29 34 Q25 35 21 33 Z" fill="#111114"/>
+      <path d="M43 33 Q39 30 35 34 Q39 35 43 33 Z" fill="#111114"/>
+      <path d="M20 38 Q25 38 28 42 Q23 41 20 38 Z" fill="#D92B2B"/>
+      <path d="M44 38 Q39 38 36 42 Q41 41 44 38 Z" fill="#D92B2B"/>
+      <path d="M30 43 L32 45 L34 43 Z" fill="#111114"/>
     </svg>`
   }
 ];
 
 const PRESET_MAP = new Map(PRESET_AVATARS.map((p) => [p.id, p]));
+const LEGACY_PRESET_MAP = {
+  'preset:wave': 'preset:yoriichi',
+  'preset:leaf': 'preset:blade',
+  'preset:horizon': 'preset:torii',
+  'preset:crest': 'preset:kitsune'
+};
 
 export function isValidImageAvatar(val) {
   if (typeof val !== 'string') return false;
@@ -91,7 +129,8 @@ export function isValidImageAvatar(val) {
 
 export function getPresetAvatar(id) {
   if (typeof id !== 'string') return null;
-  return PRESET_MAP.get(id.trim()) || null;
+  const clean = id.trim();
+  return PRESET_MAP.get(clean) || PRESET_MAP.get(LEGACY_PRESET_MAP[clean]) || null;
 }
 
 export function renderUserAvatar(el, { avatar = '', name = 'U' } = {}) {

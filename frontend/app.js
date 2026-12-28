@@ -2,7 +2,16 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { App as CapApp } from '@capacitor/app';
 import { isSupabaseConfigured, supabase } from './src/lib/supabase.js';
-import { signIn, signUp, signOut, getSession, onAuthStateChange } from './src/lib/auth.js';
+import {
+  signIn,
+  signUp,
+  signOut,
+  getSession,
+  onAuthStateChange,
+  signInWithGoogle,
+  requestPasswordReset,
+  updatePassword
+} from './src/lib/auth.js';
 import {
   newId,
   saveLocalAndQueue,
@@ -907,7 +916,7 @@ function showAuthView(errorMessage = '', mode = null, animateEnter = true) {
   const backBtn = $('auth-back-landing');
   if (backBtn) backBtn.classList.toggle('hidden', isNativePlatform());
 
-  if (mode === 'login' || mode === 'register') {
+  if (mode === 'login' || mode === 'register' || mode === 'reset' || mode === 'recovery') {
     setAuthMode(mode);
   }
   if (animateEnter) {
@@ -940,30 +949,72 @@ function setAuthMode(mode) {
   triggerHaptic(8);
   state.authMode = mode;
   const isRegister = mode === 'register';
+  const isReset = mode === 'reset';
+  const isRecovery = mode === 'recovery';
+  const isAuthTab = !isReset && !isRecovery;
+
   const tabsEl = $('auth-tabs');
-  if (tabsEl) tabsEl.dataset.mode = isRegister ? 'register' : 'login';
+  if (tabsEl) {
+    tabsEl.classList.toggle('hidden', !isAuthTab);
+    tabsEl.dataset.mode = isRegister ? 'register' : 'login';
+  }
+
   const subtitleEl = $('auth-subtitle');
   if (subtitleEl) {
-    subtitleEl.textContent = isRegister
-      ? 'Start your private ledger in seconds.'
-      : 'Welcome back to your personal ledger.';
+    if (isReset) subtitleEl.textContent = 'Reset your password via email.';
+    else if (isRecovery) subtitleEl.textContent = 'Choose a new password for your account.';
+    else subtitleEl.textContent = isRegister ? 'Start your private ledger in seconds.' : 'Welcome back to your personal ledger.';
   }
-  $('auth-tab-login').classList.toggle('active', !isRegister);
+
+  $('auth-tab-login').classList.toggle('active', mode === 'login');
   $('auth-tab-register').classList.toggle('active', isRegister);
-  $('auth-tab-login').setAttribute('aria-selected', String(!isRegister));
+  $('auth-tab-login').setAttribute('aria-selected', String(mode === 'login'));
   $('auth-tab-register').setAttribute('aria-selected', String(isRegister));
+
   $('auth-name-group').classList.toggle('hidden', !isRegister);
   $('auth-name').required = isRegister;
-  $('auth-password').setAttribute('autocomplete', isRegister ? 'new-password' : 'current-password');
-  $('auth-submit').querySelector('span').textContent = isRegister ? 'Create account' : 'Sign in';
+
+  $('auth-email-group')?.classList.toggle('hidden', isRecovery);
+  $('auth-email').required = !isRecovery;
+
+  $('auth-password-group')?.classList.toggle('hidden', isReset);
+  $('auth-password').required = !isReset;
+  $('auth-password').setAttribute('autocomplete', isRegister || isRecovery ? 'new-password' : 'current-password');
+  const pwLabel = $('auth-password-group')?.querySelector('label[for="auth-password"]');
+  if (pwLabel) pwLabel.textContent = isRecovery ? 'New password' : 'Password';
+
+  $('auth-forgot-btn')?.classList.toggle('hidden', mode !== 'login');
+  $('auth-confirm-password-group')?.classList.toggle('hidden', !isRecovery);
+  if ($('auth-confirm-password')) $('auth-confirm-password').required = isRecovery;
+
+  $('auth-reset-note')?.classList.toggle('hidden', !isReset);
+  $('auth-google-section')?.classList.toggle('hidden', !isAuthTab);
+
+  const secondaryBtn = $('auth-secondary-btn');
+  if (secondaryBtn) {
+    secondaryBtn.classList.toggle('hidden', isAuthTab);
+    secondaryBtn.textContent = isRecovery ? 'Cancel' : 'Back to sign in';
+  }
+
+  const submitLabel = isReset
+    ? 'Send reset link'
+    : isRecovery
+      ? 'Update password'
+      : isRegister
+        ? 'Create account'
+        : 'Sign in';
+  $('auth-submit').querySelector('span').textContent = submitLabel;
   $('auth-error').classList.add('hidden');
+  $('auth-success')?.classList.add('hidden');
 }
 
 async function handleAuthSubmit(event) {
   event.preventDefault();
   if (state.isAuthenticating) return;
   const errEl = $('auth-error');
+  const okEl = $('auth-success');
   errEl.classList.add('hidden');
+  okEl?.classList.add('hidden');
 
   if (!isSupabaseConfigured) {
     errEl.textContent = 'Supabase is not configured yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to frontend/.env.local and rebuild.';
@@ -972,17 +1023,39 @@ async function handleAuthSubmit(event) {
     return;
   }
 
+  const mode = state.authMode || 'login';
   const email = $('auth-email').value.trim();
   const password = $('auth-password').value;
+  const confirmPassword = $('auth-confirm-password')?.value || '';
   const fullName = $('auth-name').value.trim();
 
-  if (state.authMode === 'register' && !fullName) {
+  if (mode === 'register' && !fullName) {
     errEl.textContent = 'Full name is required.';
     errEl.classList.remove('hidden');
     triggerAuthShake();
     return;
   }
-  if (!email || password.length < 6) {
+  if (mode === 'reset') {
+    if (!email) {
+      errEl.textContent = 'Enter your email address.';
+      errEl.classList.remove('hidden');
+      triggerAuthShake();
+      return;
+    }
+  } else if (mode === 'recovery') {
+    if (password.length < 6) {
+      errEl.textContent = 'Password must be at least 6 characters.';
+      errEl.classList.remove('hidden');
+      triggerAuthShake();
+      return;
+    }
+    if (password !== confirmPassword) {
+      errEl.textContent = 'Passwords do not match.';
+      errEl.classList.remove('hidden');
+      triggerAuthShake();
+      return;
+    }
+  } else if (!email || password.length < 6) {
     errEl.textContent = 'Enter a valid email and a password of at least 6 characters.';
     errEl.classList.remove('hidden');
     triggerAuthShake();
@@ -990,13 +1063,58 @@ async function handleAuthSubmit(event) {
   }
 
   const submitBtn = $('auth-submit');
-  const idleLabel = state.authMode === 'register' ? '<span>Create account</span>' : '<span>Sign in</span>';
-  const busyLabel = `<span class="btn-spinner" aria-hidden="true"></span> <span>${state.authMode === 'register' ? 'Creating...' : 'Signing in...'}</span>`;
+  const googleBtn = $('auth-google-btn');
+  const idleLabel = mode === 'reset'
+    ? '<span>Send reset link</span>'
+    : mode === 'recovery'
+      ? '<span>Update password</span>'
+      : mode === 'register'
+        ? '<span>Create account</span>'
+        : '<span>Sign in</span>';
+  const busyText = mode === 'reset'
+    ? 'Sending...'
+    : mode === 'recovery'
+      ? 'Updating...'
+      : mode === 'register'
+        ? 'Creating...'
+        : 'Signing in...';
+  const busyLabel = `<span class="btn-spinner" aria-hidden="true"></span> <span>${busyText}</span>`;
   state.isAuthenticating = true;
   setButtonBusy(submitBtn, true, busyLabel);
+  if (googleBtn) googleBtn.disabled = true;
 
   try {
-    if (state.authMode === 'register') {
+    if (mode === 'reset') {
+      await requestPasswordReset(email);
+      if (okEl) {
+        okEl.textContent = 'Reset link sent! Check your inbox (and Spam folder).';
+        okEl.classList.remove('hidden');
+      }
+      return;
+    }
+
+    if (mode === 'recovery') {
+      await updatePassword(password);
+      window.history.replaceState({}, document.title, window.location.pathname);
+      state.isRecoveryPending = false;
+      if (okEl) {
+        okEl.textContent = 'Password updated! Signing you in...';
+        okEl.classList.remove('hidden');
+      }
+      const session = await getSession();
+      if (session?.user) {
+        state.session = session;
+        state.user = session.user;
+        $('auth-form').reset();
+        await bootstrapSignedInSession();
+      } else {
+        $('auth-form').reset();
+        setAuthMode('login');
+      }
+      return;
+    }
+
+    if (mode === 'register') {
       const data = await signUp(email, password, fullName);
       if (!data?.session) {
         $('auth-form').reset();
@@ -1022,6 +1140,54 @@ async function handleAuthSubmit(event) {
   } finally {
     state.isAuthenticating = false;
     setButtonBusy(submitBtn, false, '', idleLabel);
+    if (googleBtn) googleBtn.disabled = false;
+  }
+}
+
+async function handleGoogleSignIn() {
+  if (state.isAuthenticating) return;
+  const errEl = $('auth-error');
+  const okEl = $('auth-success');
+  errEl.classList.add('hidden');
+  okEl?.classList.add('hidden');
+
+  if (!isSupabaseConfigured) {
+    errEl.textContent = 'Supabase is not configured yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to frontend/.env.local and rebuild.';
+    errEl.classList.remove('hidden');
+    triggerAuthShake();
+    return;
+  }
+
+  const googleBtn = $('auth-google-btn');
+  const submitBtn = $('auth-submit');
+  const idleHtml = googleBtn ? googleBtn.innerHTML : '';
+  state.isAuthenticating = true;
+  if (googleBtn) {
+    googleBtn.disabled = true;
+    googleBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span> <span>Connecting to Google...</span>';
+  }
+  if (submitBtn) submitBtn.disabled = true;
+
+  try {
+    const data = await signInWithGoogle();
+    if (data?.cancelled) return;
+    if (data?.session?.user) {
+      state.session = data.session;
+      state.user = data.session.user;
+      $('auth-form').reset();
+      await bootstrapSignedInSession();
+    }
+  } catch (err) {
+    errEl.textContent = err?.message || 'Google Sign-In failed.';
+    errEl.classList.remove('hidden');
+    triggerAuthShake();
+  } finally {
+    state.isAuthenticating = false;
+    if (googleBtn) {
+      googleBtn.disabled = false;
+      googleBtn.innerHTML = idleHtml;
+    }
+    if (submitBtn) submitBtn.disabled = false;
   }
 }
 
@@ -5020,19 +5186,33 @@ function bindEvents() {
   $('auth-tab-login').addEventListener('click', () => setAuthMode('login'));
   $('auth-tab-register').addEventListener('click', () => setAuthMode('register'));
   $('auth-form').addEventListener('submit', handleAuthSubmit);
-
-  $('auth-password-toggle')?.addEventListener('click', () => {
-    const input = $('auth-password');
-    const btn = $('auth-password-toggle');
-    if (!input || !btn) return;
-    triggerHaptic(6);
-    const show = input.type === 'password';
-    input.type = show ? 'text' : 'password';
-    btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
-    btn.setAttribute('aria-pressed', String(show));
-    btn.querySelector('.eye-show')?.classList.toggle('hidden', show);
-    btn.querySelector('.eye-hide')?.classList.toggle('hidden', !show);
+  $('auth-google-btn')?.addEventListener('click', handleGoogleSignIn);
+  $('auth-forgot-btn')?.addEventListener('click', () => setAuthMode('reset'));
+  $('auth-secondary-btn')?.addEventListener('click', async () => {
+    if (state.authMode === 'recovery') {
+      state.isRecoveryPending = false;
+      window.history.replaceState({}, document.title, window.location.pathname);
+      try { await signOut(); } catch (_) {}
+    }
+    setAuthMode('login');
   });
+
+  const wirePasswordToggle = (inputId, btnId) => {
+    $(btnId)?.addEventListener('click', () => {
+      const input = $(inputId);
+      const btn = $(btnId);
+      if (!input || !btn) return;
+      triggerHaptic(6);
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      btn.setAttribute('aria-pressed', String(show));
+      btn.querySelector('.eye-show')?.classList.toggle('hidden', show);
+      btn.querySelector('.eye-hide')?.classList.toggle('hidden', !show);
+    });
+  };
+  wirePasswordToggle('auth-password', 'auth-password-toggle');
+  wirePasswordToggle('auth-confirm-password', 'auth-confirm-password-toggle');
 
   $('sidebar-mode-switch')?.addEventListener('click', (e) => {
     const btn = e.target.closest('.sidebar-mode-btn[data-mode-choice]');
@@ -6304,8 +6484,39 @@ async function init() {
     return;
   }
 
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const searchParams = new URLSearchParams(window.location.search);
+  const oauthError =
+    hashParams.get('error_description') ||
+    searchParams.get('error_description') ||
+    hashParams.get('error') ||
+    searchParams.get('error');
+  if (oauthError) {
+    window.history.replaceState({}, document.title, window.location.pathname);
+    showAuthView(oauthError, 'login', false);
+    requestAnimationFrame(() => runBootIntro('auth'));
+    return;
+  }
+
+  const isRecoveryUrl =
+    hashParams.get('type') === 'recovery' ||
+    searchParams.get('type') === 'recovery';
+  if (isRecoveryUrl) {
+    state.isRecoveryPending = true;
+  }
+
   onAuthStateChange(async (event, session) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      state.isRecoveryPending = true;
+      if (session?.user) {
+        state.session = session;
+        state.user = session.user;
+      }
+      showAuthView('', 'recovery', false);
+      return;
+    }
     if (event === 'SIGNED_OUT') {
+      state.isRecoveryPending = false;
       await clearSession(false);
       if (isNativePlatform()) showAuthView('', 'login', true);
       else showLandingView();
@@ -6319,6 +6530,15 @@ async function init() {
 
   try {
     const session = await getSession();
+    if (state.isRecoveryPending) {
+      if (session?.user) {
+        state.session = session;
+        state.user = session.user;
+      }
+      showAuthView('', 'recovery', false);
+      requestAnimationFrame(() => runBootIntro('auth'));
+      return;
+    }
     if (session?.user) {
       state.session = session;
       state.user = session.user;

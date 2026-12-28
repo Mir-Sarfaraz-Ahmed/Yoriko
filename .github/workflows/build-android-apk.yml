@@ -168,9 +168,14 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_GOOGLE_WEB_CLIENT_ID: ${{ secrets.VITE_GOOGLE_WEB_CLIENT_ID }}
           APP_VERSION: ${{ steps.meta.outputs.version }}
           APP_BUILD: ${{ steps.meta.outputs.build }}
         run: |
+          if [ -z "$VITE_GOOGLE_WEB_CLIENT_ID" ]; then
+            echo "::error::Missing required GitHub Secret: VITE_GOOGLE_WEB_CLIENT_ID"
+            exit 1
+          fi
           npm ci || npm install
           npm run sync:web
           npx cap sync android

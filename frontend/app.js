@@ -3325,90 +3325,157 @@ function renderWalletModalList() {
   bindWalletDragReorder(container);
 }
 
-function bindWalletDragReorder(container) {
-  if (!container || container.dataset.dragBound === '1') return;
-  container.dataset.dragBound = '1';
+function bindSmoothPointerReorder(container, {
+  rowSelector,
+  handleSelector,
+  onCommit
+}) {
+  if (!container || container.dataset.smoothDragBound === '1') return;
+  container.dataset.smoothDragBound = '1';
 
   let drag = null;
-  let initialOrderIds = [];
 
-  const getOrderIds = () =>
-    Array.from(container.querySelectorAll('.wallet-list-item[data-wallet-id]')).map((el) => el.dataset.walletId);
-
-  const commitIfChanged = () => {
-    const finalIds = getOrderIds();
-    const changed = finalIds.length === initialOrderIds.length &&
-      finalIds.some((id, idx) => id !== initialOrderIds[idx]);
-    if (!changed) return;
-    const byId = new Map(state.accounts.map((a) => [String(a.id), a]));
-    const ordered = finalIds.map((id) => byId.get(id)).filter(Boolean);
-    if (ordered.length > 0) {
-      void persistWalletOrder(ordered);
-    }
+  // Belt-and-suspenders: stop mobile bottom-sheet swipe-down from hijacking handle drags
+  const stopHandleTouch = (e) => {
+    if (e.target.closest(handleSelector)) e.stopPropagation();
   };
+  container.addEventListener('touchstart', stopHandleTouch, { passive: true });
+  container.addEventListener('touchmove', stopHandleTouch, { passive: true });
 
   container.addEventListener('pointerdown', (e) => {
-    const handle = e.target.closest('.wallet-drag-handle');
+    const handle = e.target.closest(handleSelector);
     if (!handle || e.button > 0) return;
-    const item = handle.closest('.wallet-list-item');
-    if (!item) return;
+    const row = handle.closest(rowSelector);
+    if (!row || !container.contains(row)) return;
 
-    // Never trigger bottom sheet swipe-to-close while dragging a wallet handle
+    const rows = Array.from(container.querySelectorAll(rowSelector));
+    const startIdx = rows.indexOf(row);
+    if (startIdx < 0 || rows.length < 2) return;
+
     e.stopPropagation();
     e.preventDefault();
 
-    initialOrderIds = getOrderIds();
-    drag = {
-      pointerId: e.pointerId,
-      item,
-      handle,
-      startY: e.clientY,
-      lastY: e.clientY,
-    };
-    item.classList.add('is-dragging');
+    const rects = rows.map((el) => el.getBoundingClientRect());
+    const startTop = rects[startIdx].top;
+    const rowHeight = rects[startIdx].height;
+    const gap = rows.length > 1 ? Math.max(0, rects[1].top - rects[0].bottom) : 0;
+    const stride = rowHeight + gap;
+
+    const minDy = rects[0].top - startTop;
+    const maxDy = rects[rows.length - 1].bottom - rects[startIdx].bottom;
+
+    rows.forEach((el) => {
+      el.style.transition = el === row ? 'none' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)';
+    });
+
+    row.classList.add('is-dragging');
     handle.setPointerCapture?.(e.pointerId);
     triggerHaptic(8);
+
+    drag = {
+      pointerId: e.pointerId,
+      row,
+      handle,
+      rows,
+      rects,
+      startIdx,
+      targetIdx: startIdx,
+      startY: e.clientY,
+      minDy,
+      maxDy,
+      stride,
+      settling: false
+    };
   });
 
   container.addEventListener('pointermove', (e) => {
-    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (!drag || drag.settling || e.pointerId !== drag.pointerId) return;
     e.stopPropagation();
     e.preventDefault();
-    const y = e.clientY;
-    drag.lastY = y;
 
-    const siblings = Array.from(container.querySelectorAll('.wallet-list-item[data-wallet-id]'))
-      .filter((el) => el !== drag.item);
-    for (const sib of siblings) {
-      const rect = sib.getBoundingClientRect();
-      const mid = rect.top + rect.height / 2;
-      if (y < mid && sib.compareDocumentPosition(drag.item) & Node.DOCUMENT_POSITION_FOLLOWING) {
-        container.insertBefore(drag.item, sib);
-        triggerHaptic(6);
-        break;
-      } else if (y > mid && sib.compareDocumentPosition(drag.item) & Node.DOCUMENT_POSITION_PRECEDING) {
-        container.insertBefore(drag.item, sib.nextSibling);
-        triggerHaptic(6);
-        break;
-      }
+    const rawDy = e.clientY - drag.startY;
+    const dy = Math.max(drag.minDy, Math.min(drag.maxDy, rawDy));
+    drag.row.style.transform = `translate3d(0, ${dy}px, 0)`;
+
+    const movedCenter = drag.rects[drag.startIdx].top + drag.rects[drag.startIdx].height / 2 + dy;
+    let targetIdx = 0;
+    for (let i = 0; i < drag.rects.length; i++) {
+      const center = drag.rects[i].top + drag.rects[i].height / 2;
+      if (movedCenter > center) targetIdx = i;
+    }
+
+    if (targetIdx !== drag.targetIdx) {
+      drag.targetIdx = targetIdx;
+      triggerHaptic(6);
+      drag.rows.forEach((el, i) => {
+        if (el === drag.row) return;
+        let shift = 0;
+        if (drag.startIdx < targetIdx && i > drag.startIdx && i <= targetIdx) {
+          shift = -drag.stride;
+        } else if (drag.startIdx > targetIdx && i >= targetIdx && i < drag.startIdx) {
+          shift = drag.stride;
+        }
+        el.style.transform = shift ? `translate3d(0, ${shift}px, 0)` : '';
+      });
     }
   });
 
   const finishDrag = (e) => {
-    if (!drag || (e?.pointerId !== undefined && e.pointerId !== drag.pointerId)) return;
-    drag.item.classList.remove('is-dragging');
+    if (!drag || drag.settling || (e?.pointerId !== undefined && e.pointerId !== drag.pointerId)) return;
+    const active = drag;
+    active.settling = true;
+
     try {
-      drag.handle.releasePointerCapture?.(drag.pointerId);
+      active.handle.releasePointerCapture?.(active.pointerId);
     } catch {
       // ignore
     }
-    drag = null;
-    commitIfChanged();
+
+    const cancelled = e?.type === 'pointercancel';
+    const targetIdx = cancelled ? active.startIdx : active.targetIdx;
+    const targetDy = (targetIdx - active.startIdx) * active.stride;
+
+    active.row.style.transition = 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)';
+    active.row.style.transform = targetDy ? `translate3d(0, ${targetDy}px, 0)` : '';
+
+    window.setTimeout(() => {
+      active.rows.forEach((el) => {
+        el.style.transition = '';
+        el.style.transform = '';
+      });
+      active.row.classList.remove('is-dragging');
+      drag = null;
+      if (!cancelled && targetIdx !== active.startIdx) {
+        onCommit(active.startIdx, targetIdx, active.rows);
+      }
+    }, 165);
   };
 
   container.addEventListener('pointerup', finishDrag);
   container.addEventListener('pointercancel', finishDrag);
-  container.addEventListener('lostpointercapture', finishDrag);
+}
+
+function bindWalletDragReorder(container) {
+  if (!container || container.dataset.dragBound === '1') return;
+  container.dataset.dragBound = '1';
+
+  const getOrderIds = () =>
+    Array.from(container.querySelectorAll('.wallet-list-item[data-wallet-id]')).map((el) => el.dataset.walletId);
+
+  bindSmoothPointerReorder(container, {
+    rowSelector: '.wallet-list-item[data-wallet-id]',
+    handleSelector: '.wallet-drag-handle',
+    onCommit: (fromIdx, toIdx, rows) => {
+      const ids = rows.map((el) => el.dataset.walletId);
+      const [movedId] = ids.splice(fromIdx, 1);
+      ids.splice(toIdx, 0, movedId);
+      const byId = new Map(state.accounts.map((a) => [String(a.id), a]));
+      const ordered = ids.map((id) => byId.get(id)).filter(Boolean);
+      if (ordered.length > 0) {
+        void persistWalletOrder(ordered);
+      }
+    }
+  });
 
   // Keyboard ArrowUp / ArrowDown support on grip handle
   container.addEventListener('keydown', (e) => {
@@ -5694,116 +5761,17 @@ function bindEvents() {
       if (delBtn) handleDeleteCategory(delBtn.dataset.deleteCategory);
     });
 
-    // Pointer Events drag-and-drop (mouse + touch) on grip handle
-    let ptrDrag = null;
-    const clearDropIndicators = () => {
-      catListEl.querySelectorAll('.category-row').forEach((r) => {
-        r.classList.remove('is-dragging', 'drop-before', 'drop-after');
-      });
-    };
-
-    catListEl.addEventListener('pointerdown', (e) => {
-      const handle = e.target.closest('.category-drag-handle[data-drag-cat]');
-      if (!handle || e.button > 0) return;
-      const row = handle.closest('.category-row');
-      if (!row || row.classList.contains('is-pinned-last')) return;
-      e.preventDefault();
-      handle.setPointerCapture?.(e.pointerId);
-      ptrDrag = {
-        pointerId: e.pointerId,
-        draggedId: handle.dataset.dragCat,
-        row,
-        targetId: null,
-        placeAfter: false
-      };
-      row.classList.add('is-dragging');
-    });
-
-    catListEl.addEventListener('pointermove', (e) => {
-      if (!ptrDrag || e.pointerId !== ptrDrag.pointerId) return;
-      e.preventDefault();
-
-      // Auto-scroll category list when dragging near top/bottom 48px edge
-      const listRect = catListEl.getBoundingClientRect();
-      const edge = 48;
-      if (e.clientY < listRect.top + edge) {
-        catListEl.scrollTop -= Math.ceil(((listRect.top + edge) - e.clientY) / 5);
-      } else if (e.clientY > listRect.bottom - edge) {
-        catListEl.scrollTop += Math.ceil((e.clientY - (listRect.bottom - edge)) / 5);
-      }
-
-      const rows = Array.from(catListEl.querySelectorAll('.category-row:not(.is-pinned-last)'));
-      rows.forEach((r) => r.classList.remove('drop-before', 'drop-after'));
-
-      let found = null;
-      for (const r of rows) {
-        const rect = r.getBoundingClientRect();
-        if (e.clientY >= rect.top - 4 && e.clientY <= rect.bottom + 4) {
-          found = { el: r, placeAfter: e.clientY > rect.top + rect.height / 2 };
-          break;
+    // Smooth GPU-composited Pointer Events drag-and-drop (mouse + touch) on grip handle
+    bindSmoothPointerReorder(catListEl, {
+      rowSelector: '.category-row:not(.is-pinned-last)',
+      handleSelector: '.category-drag-handle[data-drag-cat]',
+      onCommit: (fromIdx, toIdx, rows) => {
+        const draggedId = rows[fromIdx]?.dataset?.catId;
+        const targetId = rows[toIdx]?.dataset?.catId;
+        if (draggedId && targetId && draggedId !== targetId) {
+          reorderCategoryRelative(draggedId, targetId, toIdx > fromIdx);
         }
       }
-      if (!found && rows.length) {
-        const firstRect = rows[0].getBoundingClientRect();
-        const lastRect = rows[rows.length - 1].getBoundingClientRect();
-        if (e.clientY < firstRect.top) found = { el: rows[0], placeAfter: false };
-        else if (e.clientY > lastRect.bottom) found = { el: rows[rows.length - 1], placeAfter: true };
-      }
-      if (found && found.el.dataset.catId !== ptrDrag.draggedId) {
-        ptrDrag.targetId = found.el.dataset.catId;
-        ptrDrag.placeAfter = found.placeAfter;
-        found.el.classList.add(found.placeAfter ? 'drop-after' : 'drop-before');
-      } else {
-        ptrDrag.targetId = null;
-      }
-    });
-
-    const finishPtrDrag = (e) => {
-      if (!ptrDrag || (e && e.pointerId !== undefined && e.pointerId !== ptrDrag.pointerId)) return;
-      const { draggedId, targetId, placeAfter } = ptrDrag;
-      ptrDrag = null;
-      clearDropIndicators();
-      if (draggedId && targetId && draggedId !== targetId) {
-        reorderCategoryRelative(draggedId, targetId, placeAfter);
-      }
-    };
-    catListEl.addEventListener('pointerup', finishPtrDrag);
-    catListEl.addEventListener('pointercancel', finishPtrDrag);
-
-    // HTML5 drag-and-drop fallback
-    let htmlDraggedId = null;
-    catListEl.addEventListener('dragstart', (e) => {
-      const row = e.target.closest('.category-row:not(.is-pinned-last)');
-      if (!row || ptrDrag) { e.preventDefault(); return; }
-      htmlDraggedId = row.dataset.catId;
-      row.classList.add('is-dragging');
-      e.dataTransfer?.setData('text/plain', htmlDraggedId);
-    });
-    catListEl.addEventListener('dragover', (e) => {
-      if (!htmlDraggedId) return;
-      const row = e.target.closest('.category-row:not(.is-pinned-last)');
-      if (!row || row.dataset.catId === htmlDraggedId) return;
-      e.preventDefault();
-      catListEl.querySelectorAll('.category-row').forEach((r) => r.classList.remove('drop-before', 'drop-after'));
-      const rect = row.getBoundingClientRect();
-      row.classList.add(e.clientY > rect.top + rect.height / 2 ? 'drop-after' : 'drop-before');
-    });
-    catListEl.addEventListener('drop', (e) => {
-      if (!htmlDraggedId) return;
-      e.preventDefault();
-      const row = e.target.closest('.category-row:not(.is-pinned-last)');
-      const draggedId = htmlDraggedId;
-      htmlDraggedId = null;
-      const rect = row?.getBoundingClientRect();
-      const placeAfter = Boolean(rect && e.clientY > rect.top + rect.height / 2);
-      clearDropIndicators();
-      if (row && row.dataset.catId !== draggedId) {
-        reorderCategoryRelative(draggedId, row.dataset.catId, placeAfter);
-      }
-    });
-    catListEl.addEventListener('dragend', () => {
-      htmlDraggedId = null;
-      clearDropIndicators();
     });
   }
 

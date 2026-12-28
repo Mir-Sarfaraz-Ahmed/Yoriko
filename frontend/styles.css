@@ -1870,20 +1870,11 @@ body.intro-locking {
   color: var(--accent);
 }
 
-/* App Shell & Sheet Scale-Back */
+/* App Shell */
 .app-shell {
   min-height: 100vh;
   min-height: 100dvh;
   overflow-x: clip;
-  transition: transform 0.36s var(--spring), filter 0.36s var(--spring), border-radius 0.36s var(--spring);
-  transform-origin: center top;
-}
-
-.app-shell.sheet-open {
-  transform: scale(0.96);
-  filter: brightness(0.84);
-  border-radius: 22px;
-  overflow: hidden;
 }
 
 /* Airy Frosted Sidebar */

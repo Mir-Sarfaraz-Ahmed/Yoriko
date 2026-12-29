@@ -69,6 +69,16 @@ function parseReleaseNotes(notesRaw) {
   return lines.length ? lines.slice(0, 8) : ['Stability improvements and bug fixes.'];
 }
 
+function compareSemver(a, b) {
+  const pa = String(a || '0.0.0').replace(/^v/i, '').split('.').map((n) => Number(n) || 0);
+  const pb = String(b || '0.0.0').replace(/^v/i, '').split('.').map((n) => Number(n) || 0);
+  for (let i = 0; i < 3; i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
 function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return '0 MB';
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -258,8 +268,11 @@ export async function checkForUpdates({ manual = false } = {}) {
 
     const remoteBuild = Number(remote.build || 0);
     const localBuild = Number(currentBuild || 0);
+    const isNewer =
+      remoteBuild > localBuild ||
+      (remoteBuild === localBuild && compareSemver(remote.version, currentVersion) > 0);
 
-    if (remoteBuild > localBuild) {
+    if (isNewer) {
       latestManifest = remote;
       setStatusReadout(`Update available: v${remote.version}`);
 

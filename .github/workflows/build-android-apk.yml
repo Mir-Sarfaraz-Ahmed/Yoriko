@@ -96,41 +96,60 @@ jobs:
               .map((c) => c.trim())
               .filter(Boolean);
 
-            let bumpRank = 1; // 1=patch, 2=minor, 3=major
-            for (const msg of commits) {
-              const subject = msg.split(/\r?\n/)[0].trim();
-              if (/^[a-z]+(\([^)]+\))?!:/i.test(subject) || /BREAKING CHANGE:/i.test(msg) || /\[major\]/i.test(msg)) {
-                bumpRank = 3;
-                break;
-              }
-              if (/^feat(\([^)]+\))?:/i.test(subject) || /\[minor\]/i.test(msg)) {
-                bumpRank = Math.max(bumpRank, 2);
-              }
-            }
+            const headMsg = git("git log -1 --format=%s%n%b");
+            const overrideMatch = headMsg.match(/\[set-version:v?(\d+)\.(\d+)\.(\d+)\]/i);
+            let bumpName = "patch";
 
-            if (bumpRank === 3) {
-              major += 1;
-              minor = 0;
-              patch = 0;
-            } else if (bumpRank === 2) {
-              minor += 1;
-              patch = 0;
+            if (overrideMatch) {
+              major = Number(overrideMatch[1]);
+              minor = Number(overrideMatch[2]);
+              patch = Number(overrideMatch[3]);
+              bumpName = "set-version";
             } else {
-              patch += 1;
+              if (!latest) {
+                major = 0;
+                minor = 0;
+                patch = 0;
+              }
+              const isMajor = commits.some((msg) => {
+                const subject = msg.split(/\r?\n/)[0].trim();
+                return (
+                  /^[a-z]+(\([^)]+\))?!:/i.test(subject) ||
+                  /BREAKING CHANGE/i.test(msg) ||
+                  /\[major\]/i.test(msg)
+                );
+              });
+
+              if (isMajor) {
+                major += 1;
+                minor = 0;
+                patch = 0;
+                bumpName = "major";
+              } else if (patch >= 9) {
+                minor += 1;
+                patch = 0;
+                bumpName = "minor-rollover";
+              } else {
+                patch += 1;
+                bumpName = "patch";
+              }
+
+              while (existingTags.has(`v${major}.${minor}.${patch}`)) {
+                if (patch >= 9) {
+                  minor += 1;
+                  patch = 0;
+                } else {
+                  patch += 1;
+                }
+              }
             }
 
-            let nextVersion = `${major}.${minor}.${patch}`;
-            while (existingTags.has(`v${nextVersion}`)) {
-              patch += 1;
-              nextVersion = `${major}.${minor}.${patch}`;
-            }
-
+            const nextVersion = `${major}.${minor}.${patch}`;
             const buildNum = process.env.BUILD_NUM || "1";
             const tag = `v${nextVersion}`;
             const title = `Yoriko v${nextVersion}`;
-            const bumpName = bumpRank === 3 ? "major" : bumpRank === 2 ? "minor" : "patch";
 
-            console.log(`Base tag: ${prevTag || "(none -> package.json)"} | Commits analyzed: ${commits.length} | Bump: ${bumpName}`);
+            console.log(`Base tag: ${prevTag || "(none -> 0.0.0)"} | Commits analyzed: ${commits.length} | Bump: ${bumpName}`);
             console.log(`Next release: ${title} (tag=${tag}, build=${buildNum})`);
 
             const out = process.env.GITHUB_OUTPUT;

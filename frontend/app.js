@@ -2379,6 +2379,14 @@ function formatExprDisplay(expr) {
     .trim();
 }
 
+function formatKeypadDisplay(raw) {
+  if (!raw || raw === '.') return '₹0';
+  const hasDot = raw.includes('.');
+  const [intPart, decPart = ''] = raw.split('.');
+  const formattedInt = new Intl.NumberFormat('en-IN').format(Number(intPart || 0));
+  return hasDot ? `₹${formattedInt}.${decPart}` : `₹${formattedInt}`;
+}
+
 function setKeypadAmount(raw) {
   const str = String(raw || '');
   state.keypadValue = str;

@@ -8970,123 +8970,124 @@ html.native-android #category-list::-webkit-scrollbar {
   cursor: pointer;
 }
 
-/* === Mobile Day-Grouped History Feed (Draft A) === */
-.tx-mobile-feed {
+/* === Unified Day-Grouped History Feed (Draft A — Web & Mobile) === */
+.table-wrap table {
   display: none;
 }
 
-@media (max-width: 768px) {
-  .table-wrap table {
-    display: none;
-  }
+.tx-mobile-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
 
-  .tx-mobile-feed {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
+.tx-day-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 
-  .tx-day-group {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
+.tx-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
 
-  .tx-day-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 4px 2px;
-    font-size: 11.5px;
-    font-weight: 600;
-    color: var(--muted);
-    letter-spacing: 0.02em;
-  }
+.tx-day-net {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 
-  .tx-day-net {
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
+.tx-day-net.income {
+  color: var(--green, #30d158);
+}
 
-  .tx-day-net.income {
-    color: var(--green, #30d158);
-  }
+.tx-day-net.expense {
+  color: var(--red, #ff453a);
+}
 
-  .tx-day-net.expense {
-    color: var(--red, #ff453a);
-  }
+.tx-mobile-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--panel2);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
 
-  .tx-mobile-row {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    padding: 11px 12px;
-    border-radius: 14px;
-    border: 1px solid var(--border);
-    background: var(--panel2);
-    color: var(--text);
-    text-align: left;
-    font: inherit;
-    cursor: pointer;
-    box-sizing: border-box;
-    transition: background-color 140ms ease, transform 120ms ease;
-  }
-
-  .tx-mobile-row:active {
-    transform: scale(0.99);
+@media (hover: hover) {
+  .tx-mobile-row:hover {
+    border-color: var(--accent-border);
     background: var(--accent-soft);
   }
+}
 
-  .tx-mobile-row .transaction-icon {
-    flex-shrink: 0;
-  }
+.tx-mobile-row:active {
+  transform: scale(0.99);
+  background: var(--accent-soft);
+}
 
-  .tx-mobile-row-copy {
-    min-width: 0;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
+.tx-mobile-row .transaction-icon {
+  flex-shrink: 0;
+}
 
-  .tx-mobile-row-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+.tx-mobile-row-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 
-  .tx-mobile-row-meta {
-    font-size: 11.5px;
-    color: var(--muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+.tx-mobile-row-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  .tx-mobile-row-amount {
-    flex-shrink: 0;
-    white-space: nowrap;
-    font-size: 14px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
+.tx-mobile-row-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  .tx-mobile-row-amount.income {
-    color: var(--green, #30d158);
-  }
+.tx-mobile-row-amount {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 
-  .tx-mobile-row-amount.expense {
-    color: var(--red, #ff453a);
-  }
+.tx-mobile-row-amount.income {
+  color: var(--green, #30d158);
+}
 
-  .tx-mobile-row-amount.transfer {
-    color: #38bdf8;
-  }
+.tx-mobile-row-amount.expense {
+  color: var(--red, #ff453a);
+}
+
+.tx-mobile-row-amount.transfer {
+  color: #38bdf8;
 }
 
 /* === Frosted Transaction Detail Sheet === */

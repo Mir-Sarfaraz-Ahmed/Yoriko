@@ -2586,12 +2586,41 @@ function renderBarChart(scopedTxns, options = {}) {
   cfUpdateViewportUI({ forceCeiling: true });
 }
 
+function getCategoryPeriodLabel(period) {
+  if (period === 'last_month') return 'Last month';
+  if (period === 'this_year') return 'This year';
+  return 'This month';
+}
+
+function matchesCategoryPeriod(dateStr, period) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr || ''));
+  if (!m) return false;
+  const txYear = Number(m[1]);
+  const txMonth = Number(m[2]); // 1..12
+  const now = new Date();
+  const curYear = now.getFullYear();
+  const curMonth = now.getMonth() + 1; // 1..12
+
+  if (period === 'last_month') {
+    const prevYear = curMonth === 1 ? curYear - 1 : curYear;
+    const prevMonth = curMonth === 1 ? 12 : curMonth - 1;
+    return txYear === prevYear && txMonth === prevMonth;
+  }
+  if (period === 'this_year') {
+    return txYear === curYear;
+  }
+  return txYear === curYear && txMonth === curMonth;
+}
+
 function renderDonutChart(scopedTxns) {
+  const period = $('category-period-filter')?.value || state.categoryPeriod || 'this_month';
+  state.categoryPeriod = period;
   const targetId = state.selectedAccountId === 'all' ? null : String(state.selectedAccountId);
   const byCategory = new Map();
   let totalSpent = 0;
 
   for (const tx of scopedTxns) {
+    if (!matchesCategoryPeriod(tx.date, period)) continue;
     const isOutflow = tx.type === 'EXPENSE' ||
       (tx.type === 'TRANSFER' && targetId !== null && String(tx.accountId) === targetId);
     if (!isOutflow) continue;
@@ -2624,7 +2653,8 @@ function renderDonutChart(scopedTxns) {
 
   if (sortedEntries.length === 0 || totalSpent <= 0) {
     if (donut) donut.style.background = 'var(--panel2)';
-    if (legend) legend.innerHTML = '<div class="category-item"><span>No expenses yet</span></div>';
+    const label = getCategoryPeriodLabel(period);
+    if (legend) legend.innerHTML = `<div class="category-item category-empty"><span>No expenses in ${escapeHtml(label)}</span></div>`;
     return;
   }
 
@@ -2796,22 +2826,6 @@ function getFilteredHistoryTransactions(scopedTxnsInput) {
   };
 }
 
-function renderHistorySummaryTotals(stats) {
-  const summaryEl = $('history-summary-totals');
-  if (!summaryEl) return;
-  if (!stats || stats.filtered.length === 0) {
-    summaryEl.innerHTML = '';
-    return;
-  }
-  const netSign = stats.netFlow >= 0 ? '+' : '-';
-  const netCls = stats.netFlow >= 0 ? 'history-sum-in' : 'history-sum-out';
-  summaryEl.innerHTML = `
-    <span>Inflow: <strong class="history-sum-in">+${escapeHtml(formatCurrency(stats.totalIncome))}</strong></span>
-    <span>Outflow: <strong class="history-sum-out">-${escapeHtml(formatCurrency(stats.totalExpense))}</strong></span>
-    <span>Net: <strong class="${netCls}">${netSign}${escapeHtml(formatCurrency(Math.abs(stats.netFlow)))}</strong></span>
-  `;
-}
-
 function renderTransactionsTable(scopedTxns) {
   const stats = getFilteredHistoryTransactions(scopedTxns);
   const { filtered } = stats;
@@ -2826,7 +2840,6 @@ function renderTransactionsTable(scopedTxns) {
   $('transactionCount').textContent = filtered.length > visibleRows.length
     ? `Showing ${visibleRows.length} of ${filtered.length} transactions`
     : `Showing ${filtered.length} transaction${filtered.length === 1 ? '' : 's'}`;
-  renderHistorySummaryTotals(stats);
 
   if (filtered.length === 0) {
     tbody.innerHTML = '';
@@ -8057,10 +8070,19 @@ function enhanceCustomSelect(selectEl) {
 }
 
 function initAllCustomSelects() {
-  ['typeFilter', 'transactionCategory', 'wallet-type', 'category-type'].forEach((id) => {
+  ['typeFilter', 'transactionCategory', 'wallet-type', 'category-type', 'category-period-filter'].forEach((id) => {
     const el = $(id);
     if (el && el.tagName === 'SELECT') enhanceCustomSelect(el);
   });
+
+  const catPeriodEl = $('category-period-filter');
+  if (catPeriodEl && catPeriodEl.dataset.catPeriodBound !== '1') {
+    catPeriodEl.dataset.catPeriodBound = '1';
+    catPeriodEl.addEventListener('change', () => {
+      state.categoryPeriod = catPeriodEl.value || 'this_month';
+      renderDonutChart(getScopedTransactions(getEffectiveTransactions()));
+    });
+  }
 }
 
 // === 30-Day Scheduled Account Deletion & Recovery ===

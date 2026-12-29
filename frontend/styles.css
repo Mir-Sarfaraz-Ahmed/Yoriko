@@ -3429,6 +3429,11 @@ body.scroll-locked .topbar {
 .category-panel {
   min-height: 315px;
   padding: 20px 22px 24px;
+  min-width: 0;
+}
+
+.spending-panel {
+  overflow: hidden;
 }
 
 .panel-heading {
@@ -3487,10 +3492,115 @@ body.scroll-locked .topbar {
   background: var(--chart-outflow);
 }
 
+/* Cash flow scrollable timeline header controls */
+.cf-heading {
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cf-heading-title {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.cf-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.cf-range-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 12px;
+  background: var(--panel2);
+  box-shadow: var(--specular);
+  border: 0.5px solid var(--border);
+}
+
+.cf-nav-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  width: 24px;
+  height: 24px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, color 0.16s ease, opacity 0.16s ease;
+}
+
+.cf-nav-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.cf-nav-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.cf-nav-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.cf-range-pill {
+  padding: 0 7px;
+  font: 600 11px/24px var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+  letter-spacing: -0.1px;
+  user-select: none;
+}
+
+.cf-latest-btn {
+  appearance: none;
+  border: 0.5px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 4px 9px;
+  font: 600 10.5px/1.15 var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 0.18s ease, transform 0.18s var(--spring), background-color 0.16s ease;
+}
+
+.cf-latest-btn:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.cf-latest-btn:active {
+  transform: scale(0.95);
+}
+
+.cf-latest-btn.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(4px);
+  position: absolute;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+
 .bar-chart {
-  height: 162px;
+  height: 174px;
   display: flex;
-  gap: 12px;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .chart-y-labels {
@@ -3500,25 +3610,30 @@ body.scroll-locked .topbar {
   text-align: right;
   color: var(--muted);
   font-size: 10px;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
-  padding: 2px 0 18px;
+  padding: 14px 0 24px;
   width: 42px;
   flex-shrink: 0;
+  user-select: none;
 }
 
-.chart-plot {
+.chart-plot,
+.cf-plot-shell {
   position: relative;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
 }
 
 .grid-lines {
   position: absolute;
-  inset: 5px 0 18px;
+  inset: 14px 0 24px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   pointer-events: none;
+  z-index: 0;
 }
 
 .grid-lines i {
@@ -3529,44 +3644,102 @@ body.scroll-locked .topbar {
   border-top-color: var(--chart-grid);
 }
 
-.bar-groups {
+.cf-viewport {
   position: absolute;
-  inset: 5px 10px 18px;
+  inset: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  z-index: 1;
+}
+
+.cf-viewport::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.cf-viewport.is-strip-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.cf-viewport.is-strip-dragging .bar-group {
+  cursor: grabbing;
+}
+
+.cf-track,
+.bar-groups {
+  --cf-col-w: 72px;
   display: flex;
-  justify-content: space-evenly;
   align-items: stretch;
-  gap: 8px;
+  height: 100%;
+  min-width: 100%;
+  width: max-content;
+  padding: 14px 12px 24px 6px;
+  box-sizing: border-box;
+  gap: 0;
 }
 
 .bar-group {
   height: 100%;
+  flex: 0 0 var(--cf-col-w);
+  width: var(--cf-col-w);
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   position: relative;
-  flex: 1;
-  max-width: 96px;
-  border-radius: 8px;
+  border-radius: 10px;
   cursor: pointer;
   outline: none;
+  transition: background-color 0.16s ease;
+}
+
+.bar-group::before {
+  content: "";
+  position: absolute;
+  inset: -4px 4px -20px;
+  border-radius: 10px;
+  background: transparent;
+  pointer-events: none;
+  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.bar-group:hover::before,
+.bar-group:focus-visible::before {
+  background: color-mix(in srgb, var(--text) 4.5%, transparent);
+}
+
+.bar-group.is-active::before {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
 }
 
 .bar-group:hover .bar,
-.bar-group:focus-visible .bar {
-  filter: brightness(1.14);
+.bar-group:focus-visible .bar,
+.bar-group.is-active .bar {
+  filter: brightness(1.12);
 }
 
 .bar {
-  width: 18px;
-  max-width: 22px;
-  min-width: 8px;
-  flex: 0 1 18px;
-  min-height: 3px;
+  width: 16px;
+  max-width: 20px;
+  min-width: 10px;
+  flex: 0 0 auto;
   border-radius: 5px 5px 0 0;
   position: relative;
   z-index: 1;
-  transition: height 0.35s var(--spring), filter 0.16s ease;
+  transition: height 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease, opacity 0.16s ease;
+}
+
+.bar.is-zero {
+  min-height: 0;
+  opacity: 0;
 }
 
 .bar.income {
@@ -3579,50 +3752,104 @@ body.scroll-locked .topbar {
 
 .bar-label {
   position: absolute;
-  bottom: -18px;
+  bottom: -20px;
+  left: 50%;
+  transform: translateX(-50%);
   color: var(--muted);
   font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: color 0.16s ease;
+}
+
+.bar-group.is-active .bar-label {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.cf-year-divider {
+  position: relative;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  user-select: none;
+}
+
+.cf-year-divider::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: -18px;
+  left: 50%;
+  transform: translateX(-0.5px);
+  border-left: 1px dashed var(--chart-grid);
+}
+
+.cf-year-badge {
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--panel2);
+  border: 0.5px solid var(--border);
+  color: var(--muted);
+  font: 600 9px/1.25 var(--font);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .chart-tooltip {
-  position: absolute;
-  z-index: 5;
+  position: fixed;
+  z-index: 170;
   pointer-events: none;
-  padding: 8px 11px;
-  border-radius: 10px;
-  background: rgba(20, 20, 24, 0.94);
+  padding: 9px 12px;
+  min-width: 148px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 97%, transparent);
   border: 0.5px solid var(--chart-tooltip-border);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
-  color: #f5f5f7;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45), var(--specular);
+  color: var(--text);
   font-size: 11px;
-  line-height: 1.45;
+  line-height: 1.5;
   white-space: nowrap;
-  transform: translate(-50%, calc(-100% - 8px));
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(22px) saturate(1.15);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  transition: opacity 0.14s ease, transform 0.14s ease;
 }
 
 :root[data-theme="light"] .chart-tooltip {
-  background: rgba(255, 255, 255, 0.96);
+  background: color-mix(in srgb, var(--panel) 98%, transparent);
   border-color: var(--chart-tooltip-border);
-  box-shadow: 0 10px 24px rgba(10, 10, 12, 0.12);
-  color: #1c1c1e;
+  box-shadow: 0 12px 28px rgba(10, 10, 12, 0.14), var(--specular);
+  color: var(--text);
 }
 
 .chart-tooltip strong {
   display: block;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  margin-bottom: 2px;
+  color: var(--text-strong);
+  margin-bottom: 4px;
 }
 
 .chart-tooltip-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
   font-variant-numeric: tabular-nums;
+}
+
+.chart-tooltip-row.is-net {
+  margin-top: 3px;
+  padding-top: 4px;
+  border-top: 0.5px solid var(--border);
 }
 
 .chart-tooltip-row span {
@@ -3639,19 +3866,52 @@ body.scroll-locked .topbar {
   display: inline-block;
 }
 
-.chart-caption {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 13px 0 0 54px;
-  color: var(--muted);
-  font-size: 10px;
+.chart-tooltip-row b.is-income {
+  color: var(--chart-inflow);
 }
 
-.chart-caption strong {
+.chart-tooltip-row b.is-expense {
+  color: var(--chart-outflow);
+}
+
+.chart-caption,
+.cf-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 12px 0 0 50px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-footer-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.cf-footer-sep {
+  color: var(--border);
+  user-select: none;
+}
+
+.chart-caption strong,
+.cf-footer strong {
   font-size: 11px;
+  font-weight: 700;
   color: var(--text);
-  margin-right: 12px;
+  margin-right: 0;
+}
+
+.cf-footer-net strong.is-pos {
+  color: var(--chart-inflow);
+}
+
+.cf-footer-net strong.is-neg {
+  color: var(--chart-outflow);
 }
 
 .caption-dot {
@@ -6916,7 +7176,38 @@ tbody tr:last-child td {
   .spending-panel,
   .category-panel {
     min-height: 290px;
-    padding: 18px;
+    padding: 18px 16px;
+  }
+
+  .chart-legend {
+    margin: 14px 0 6px 46px;
+  }
+
+  .chart-y-labels {
+    width: 38px;
+    font-size: 9.5px;
+  }
+
+  .cf-footer {
+    margin: 10px 0 0 46px;
+    font-size: 10px;
+    gap: 5px 7px;
+  }
+
+  .bar {
+    width: 14px;
+    min-width: 10px;
+  }
+
+  .cf-range-pill {
+    padding: 0 6px;
+    font-size: 10.5px;
+  }
+
+  .cf-controls {
+    width: 100%;
+    justify-content: flex-end;
+    margin-top: 2px;
   }
 
   .transactions-panel {
@@ -7143,11 +7434,6 @@ tbody tr:last-child td {
 }
 
 @media (max-width: 480px) {
-  .chart-tooltip {
-    top: 4px !important;
-    transform: translate(-50%, 0) !important;
-  }
-
   .form-row {
     grid-template-columns: 1fr;
   }

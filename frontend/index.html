@@ -485,40 +485,44 @@
       </section>
 
       <section class="content-grid">
-        <article class="panel spending-panel">
-          <div class="panel-heading">
-            <div><h2>Cash flow</h2><p class="muted">Income vs. expenses</p></div>
-            <div class="custom-select-wrap" id="period-dropdown">
-              <input type="hidden" id="periodSelect" value="all">
-              <button type="button" class="select-control custom-select-trigger" id="period-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="period-menu" aria-label="Chart period">
-                <span id="period-trigger-label">All time</span>
-                <svg class="custom-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-              </button>
-              <ul class="custom-select-menu hidden" id="period-menu" role="listbox" aria-label="Chart period options">
-                <li class="custom-select-option active" role="option" data-value="all" aria-selected="true">
-                  <span>All time</span>
-                  <svg class="option-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                </li>
-                <li class="custom-select-option" role="option" data-value="month" aria-selected="false">
-                  <span>This month</span>
-                  <svg class="option-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                </li>
-              </ul>
+        <article class="panel spending-panel" id="cashflow-panel">
+          <div class="panel-heading cf-heading">
+            <div class="cf-heading-title">
+              <h2>Cash flow</h2>
+              <p class="muted">Income vs. expenses</p>
+            </div>
+            <div class="cf-controls">
+              <button type="button" class="cf-latest-btn is-hidden" id="cfLatestBtn" aria-label="Jump to latest month" tabindex="-1">Latest →</button>
+              <div class="cf-range-group" role="group" aria-label="Cash flow date range">
+                <button type="button" class="cf-nav-btn" id="cfPrevBtn" aria-label="Previous months" title="Older months">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+                </button>
+                <span class="cf-range-pill" id="cfRangePill">—</span>
+                <button type="button" class="cf-nav-btn" id="cfNextBtn" aria-label="Next months" title="Newer months">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+              </div>
             </div>
           </div>
           <div class="chart-legend">
             <span><i class="legend-dot income-dot"></i> Income</span>
             <span><i class="legend-dot expense-dot"></i> Expenses</span>
           </div>
-          <div class="bar-chart" id="barChart" role="img" aria-label="Income and expense comparison chart">
-            <div class="chart-y-labels"><span>₹20k</span><span>₹15k</span><span>₹10k</span><span>₹5k</span><span>₹0</span></div>
-            <div class="chart-plot">
-              <div class="grid-lines"><i></i><i></i><i></i><i></i><i></i></div>
-              <div class="bar-groups" id="barGroups"></div>
-              <div class="chart-tooltip hidden" id="chartTooltip" role="tooltip" aria-hidden="true"></div>
+          <div class="bar-chart cf-chart" id="barChart" role="region" aria-label="Income and expense comparison chart">
+            <div class="chart-y-labels" id="cfYLabels" aria-hidden="true"><span>₹1k</span><span>₹750</span><span>₹500</span><span>₹250</span><span>₹0</span></div>
+            <div class="chart-plot cf-plot-shell">
+              <div class="grid-lines" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="cf-viewport" id="cfViewport">
+                <div class="cf-track" id="barGroups"></div>
+              </div>
             </div>
           </div>
-          <div class="chart-caption"><span><b class="caption-dot green"></b> Income</span><strong id="incomeCaption">₹0</strong><span><b class="caption-dot orange"></b> Expenses</span><strong id="expenseCaption">₹0</strong></div>
+          <div class="chart-caption cf-footer">
+            <span class="cf-footer-item"><b class="caption-dot green"></b> Income <strong id="incomeCaption">₹0</strong></span>
+            <span class="cf-footer-sep" aria-hidden="true">·</span>
+            <span class="cf-footer-item"><b class="caption-dot orange"></b> Expenses <strong id="expenseCaption">₹0</strong></span>
+            <span class="cf-footer-item cf-footer-net hidden" id="cfNetWrap"><span class="cf-footer-sep" aria-hidden="true">·</span>Net <strong id="cfNetCaption">₹0</strong></span>
+          </div>
         </article>
 
         <article class="panel category-panel" id="categories">
@@ -1677,6 +1681,9 @@
     </div>
     <div class="calendar-days" id="cal-days"></div>
   </div>
+
+  <!-- Top-Level Portal Tooltip for Cash flow chart (never clipped by card overflow) -->
+  <div class="chart-tooltip hidden" id="chartTooltip" role="tooltip" aria-hidden="true"></div>
 
   <div class="toast hidden" id="toast" role="status"><span>✓</span><p>Transaction added successfully</p></div>
   <script type="module" src="/app.js"></script>

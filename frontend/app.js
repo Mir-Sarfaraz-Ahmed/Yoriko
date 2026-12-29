@@ -371,10 +371,18 @@ function formatCurrency(amount) {
 
 function formatCompactCurrency(amount) {
   const num = Number(amount) || 0;
-  if (Math.abs(num) >= 1000) {
-    return '₹' + (num / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+  const abs = Math.abs(num);
+  const sign = num < 0 ? '-' : '';
+  if (abs >= 10000000) {
+    return `${sign}₹${(abs / 10000000).toFixed(1).replace(/\.0$/, '')}Cr`;
   }
-  return '₹' + Math.round(num);
+  if (abs >= 100000) {
+    return `${sign}₹${(abs / 100000).toFixed(1).replace(/\.0$/, '')}L`;
+  }
+  if (abs >= 1000) {
+    return `${sign}₹${(abs / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  }
+  return `${sign}₹${Math.round(abs)}`;
 }
 
 function formatDate(dateStr) {
@@ -1836,144 +1844,746 @@ function renderSummary(accounts, scopedTxns) {
   }
 }
 
-function renderBarChart(scopedTxns) {
-  const period = $('periodSelect')?.value || 'all';
+// ─── Scrollable Lazy-Loaded Cash Flow Timeline ─────────────────────────────────
+const CASHFLOW_CHUNK_SIZE = 6;
+const CASHFLOW_PREPEND_THRESHOLD_PX = 80;
+const CASHFLOW_LATEST_SNAP_THRESHOLD_PX = 24;
+const CASHFLOW_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const CASHFLOW_MONTH_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+const cashflowState = {
+  buckets: new Map(),
+  earliestMonth: null,
+  latestMonth: null,
+  loadedStartMonth: null,
+  currentCeiling: null,
+  pinnedMonthKey: null,
+  hoveredMonthKey: null,
+  isPrepending: false,
+  hasInitialized: false,
+  lastAccountScope: null,
+  rafId: null,
+  controlsBound: false,
+  resizeObserver: null,
+  visibleKeys: []
+};
+
+function cfMonthKeyFromParts(year, monthIndex) {
+  return `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+}
+
+function cfParseMonthKey(key) {
+  if (typeof key !== 'string' || !/^\d{4}-\d{2}$/.test(key)) return null;
+  const y = Number(key.slice(0, 4));
+  const m = Number(key.slice(5, 7)) - 1;
+  if (!Number.isFinite(y) || !Number.isFinite(m) || m < 0 || m > 11) return null;
+  return { y, m };
+}
+
+function cfAddMonths(key, delta) {
+  const parsed = cfParseMonthKey(key);
+  if (!parsed) return cfGetCurrentMonthKey();
+  const total = parsed.y * 12 + parsed.m + delta;
+  const y = Math.floor(total / 12);
+  const m = ((total % 12) + 12) % 12;
+  return cfMonthKeyFromParts(y, m);
+}
+
+function cfCompareMonthKeys(a, b) {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
+function cfGetCurrentMonthKey() {
   const now = new Date();
+  return cfMonthKeyFromParts(now.getFullYear(), now.getMonth());
+}
+
+function cfRangeMonthKeys(startKey, endKey) {
+  const out = [];
+  if (cfCompareMonthKeys(startKey, endKey) > 0) return out;
+  let cur = startKey;
+  let guard = 0;
+  while (cfCompareMonthKeys(cur, endKey) <= 0 && guard < 240) {
+    out.push(cur);
+    cur = cfAddMonths(cur, 1);
+    guard += 1;
+  }
+  return out;
+}
+
+function cfFormatMonthShort(key) {
+  const p = cfParseMonthKey(key);
+  return p ? CASHFLOW_MONTH_SHORT[p.m] : key;
+}
+
+function cfFormatMonthFull(key) {
+  const p = cfParseMonthKey(key);
+  return p ? `${CASHFLOW_MONTH_FULL[p.m]} ${p.y}` : key;
+}
+
+function cfFormatRangeLabel(keys) {
+  if (!keys || keys.length === 0) return '—';
+  const first = cfParseMonthKey(keys[0]);
+  const last = cfParseMonthKey(keys[keys.length - 1]);
+  if (!first || !last) return '—';
+  if (keys.length === 1 || (first.y === last.y && first.m === last.m)) {
+    return `${CASHFLOW_MONTH_SHORT[first.m]} ${first.y}`;
+  }
+  if (first.y === last.y) {
+    return `${CASHFLOW_MONTH_SHORT[first.m]} – ${CASHFLOW_MONTH_SHORT[last.m]} ${first.y}`;
+  }
+  return `${CASHFLOW_MONTH_SHORT[first.m]} ${first.y} – ${CASHFLOW_MONTH_SHORT[last.m]} ${last.y}`;
+}
+
+function cfComputeNiceCeiling(maxVal) {
+  const val = Number(maxVal) || 0;
+  if (val <= 0) return 1000;
+  const minVal = Math.max(val, 100);
+  const exp = Math.floor(Math.log10(minVal));
+  const base = Math.pow(10, exp);
+  const norm = minVal / base;
+  const steps = [1, 2, 2.5, 5, 10];
+  let chosen = 10;
+  for (const s of steps) {
+    if (norm <= s) {
+      chosen = s;
+      break;
+    }
+  }
+  return Math.round(chosen * base);
+}
+
+function cfGetColWidth(viewportEl) {
+  const vw = viewportEl?.clientWidth || 300;
+  const usable = Math.max(180, vw - 18); // track left 6px + right 12px padding
+  const isMobile = window.innerWidth <= 768;
+  const visibleCount = isMobile ? (window.innerWidth <= 430 ? 4 : 5) : 6;
+  return Math.max(52, Math.floor(usable / visibleCount));
+}
+
+function cfApplyColWidth() {
+  const viewport = $('cfViewport');
+  const track = $('barGroups');
+  if (!viewport || !track) return 68;
+  const colW = cfGetColWidth(viewport);
+  track.style.setProperty('--cf-col-w', `${colW}px`);
+  return colW;
+}
+
+function cfIsFinePointer() {
+  return typeof window.matchMedia === 'function' &&
+    window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+}
+
+function cfHideTooltip() {
+  const tip = $('chartTooltip');
+  if (!tip) return;
+  tip.classList.add('hidden');
+  tip.setAttribute('aria-hidden', 'true');
+}
+
+function cfShowTooltipForGroup(group) {
+  const tip = $('chartTooltip');
+  if (!tip || !group || !group.dataset.monthKey) return;
+  const key = group.dataset.monthKey;
+  const entry = cashflowState.buckets.get(key) || { income: 0, expense: 0 };
+  const inc = entry.income || 0;
+  const exp = entry.expense || 0;
+  const net = inc - exp;
+  const palette = getActiveChartPalette();
+  const netSign = net > 0 ? '+' : net < 0 ? '-' : '';
+  const netClass = net > 0 ? 'is-income' : net < 0 ? 'is-expense' : '';
+
+  tip.innerHTML = `
+    <strong>${escapeHtml(cfFormatMonthFull(key))}</strong>
+    <div class="chart-tooltip-row"><span><i style="background:${escapeHtml(palette.inflow)}"></i>Income</span><b class="is-income">+${escapeHtml(formatCurrency(inc))}</b></div>
+    <div class="chart-tooltip-row"><span><i style="background:${escapeHtml(palette.outflow)}"></i>Expenses</span><b class="is-expense">-${escapeHtml(formatCurrency(exp))}</b></div>
+    <div class="chart-tooltip-row is-net"><span>Net</span><b class="${netClass}">${escapeHtml(netSign + formatCurrency(Math.abs(net)))}</b></div>
+  `;
+  tip.classList.remove('hidden');
+  tip.setAttribute('aria-hidden', 'false');
+
+  // Measure & clamp inside viewport bounds so it never clips outside card or screen
+  const grpRect = group.getBoundingClientRect();
+  const tipRect = tip.getBoundingClientRect();
+  const tipW = tipRect.width || 160;
+  const tipH = tipRect.height || 92;
+  const margin = 10;
+
+  let left = grpRect.left + grpRect.width / 2 - tipW / 2;
+  left = Math.max(margin, Math.min(window.innerWidth - tipW - margin, left));
+
+  let top = grpRect.top - tipH - 8;
+  if (top < margin) {
+    top = Math.min(window.innerHeight - tipH - margin, grpRect.bottom + 8);
+  }
+  tip.style.left = `${Math.round(left)}px`;
+  tip.style.top = `${Math.round(top)}px`;
+}
+
+function cfUpdateActiveClasses() {
+  const track = $('barGroups');
+  if (!track) return;
+  const activeKey = cashflowState.pinnedMonthKey || cashflowState.hoveredMonthKey;
+  track.querySelectorAll('.bar-group[data-month-key]').forEach((el) => {
+    el.classList.toggle('is-active', Boolean(activeKey && el.dataset.monthKey === activeKey));
+  });
+}
+
+function cfClearPinnedMonth() {
+  if (!cashflowState.pinnedMonthKey) {
+    cfHideTooltip();
+    return;
+  }
+  cashflowState.pinnedMonthKey = null;
+  cfUpdateActiveClasses();
+  cfHideTooltip();
+  cfUpdateFooterTotals(cashflowState.visibleKeys);
+}
+
+function cfUpdateYAxisLabels(ceiling) {
+  const yLabels = $('cfYLabels');
+  if (!yLabels) return;
+  yLabels.innerHTML = [1, 0.75, 0.5, 0.25, 0]
+    .map((f) => `<span>${formatCompactCurrency(ceiling * f)}</span>`)
+    .join('');
+}
+
+function cfApplyCeilingToBars(ceiling) {
+  const track = $('barGroups');
+  if (!track) return;
+  const groups = track.querySelectorAll('.bar-group[data-month-key]');
+  groups.forEach((grp) => {
+    const key = grp.dataset.monthKey;
+    const entry = cashflowState.buckets.get(key) || { income: 0, expense: 0 };
+    const incBar = grp.querySelector('.bar.income');
+    const expBar = grp.querySelector('.bar.expense');
+
+    if (incBar) {
+      if (entry.income > 0) {
+        const pct = Math.max(3, Math.min(100, (entry.income / ceiling) * 100));
+        incBar.style.height = `${pct.toFixed(2)}%`;
+        incBar.classList.remove('is-zero');
+      } else {
+        incBar.style.height = '0%';
+        incBar.classList.add('is-zero');
+      }
+    }
+    if (expBar) {
+      if (entry.expense > 0) {
+        const pct = Math.max(3, Math.min(100, (entry.expense / ceiling) * 100));
+        expBar.style.height = `${pct.toFixed(2)}%`;
+        expBar.classList.remove('is-zero');
+      } else {
+        expBar.style.height = '0%';
+        expBar.classList.add('is-zero');
+      }
+    }
+  });
+}
+
+function cfUpdateFooterTotals(visibleKeys) {
+  const incEl = $('incomeCaption');
+  const expEl = $('expenseCaption');
+  const netWrap = $('cfNetWrap');
+  const netEl = $('cfNetCaption');
+
+  const keysToSum = cashflowState.pinnedMonthKey ? [cashflowState.pinnedMonthKey] : visibleKeys;
+  let incSum = 0;
+  let expSum = 0;
+  for (const key of keysToSum) {
+    const entry = cashflowState.buckets.get(key);
+    if (!entry) continue;
+    incSum += entry.income || 0;
+    expSum += entry.expense || 0;
+  }
+
+  if (incEl) incEl.textContent = formatCompactCurrency(incSum);
+  if (expEl) expEl.textContent = formatCompactCurrency(expSum);
+
+  if (netWrap && netEl) {
+    if (cashflowState.pinnedMonthKey) {
+      const net = incSum - expSum;
+      const sign = net > 0 ? '+' : net < 0 ? '-' : '';
+      netEl.textContent = `${sign}${formatCompactCurrency(Math.abs(net))}`;
+      netEl.classList.toggle('is-pos', net > 0);
+      netEl.classList.toggle('is-neg', net < 0);
+      netWrap.classList.remove('hidden');
+    } else {
+      netWrap.classList.add('hidden');
+    }
+  }
+}
+
+function cfGetVisibleMonthKeys() {
+  const viewport = $('cfViewport');
+  const track = $('barGroups');
+  if (!viewport || !track) return [];
+  const vpRect = viewport.getBoundingClientRect();
+  if (vpRect.width <= 0) {
+    return Array.from(track.querySelectorAll('.bar-group[data-month-key]')).map((el) => el.dataset.monthKey);
+  }
+  const visible = [];
+  const groups = track.querySelectorAll('.bar-group[data-month-key]');
+  groups.forEach((el) => {
+    const rect = el.getBoundingClientRect();
+    const overlap = Math.min(rect.right, vpRect.right) - Math.max(rect.left, vpRect.left);
+    if (overlap >= Math.max(12, rect.width * 0.35)) {
+      visible.push(el.dataset.monthKey);
+    }
+  });
+  if (visible.length === 0 && groups.length > 0) {
+    visible.push(groups[groups.length - 1].dataset.monthKey);
+  }
+  return visible;
+}
+
+function cfHasMoreBefore() {
+  return Boolean(
+    cashflowState.loadedStartMonth &&
+    cashflowState.earliestMonth &&
+    cfCompareMonthKeys(cashflowState.loadedStartMonth, cashflowState.earliestMonth) > 0
+  );
+}
+
+function cfUpdateViewportUI({ forceCeiling = false } = {}) {
+  const viewport = $('cfViewport');
+  const rangePill = $('cfRangePill');
+  const prevBtn = $('cfPrevBtn');
+  const nextBtn = $('cfNextBtn');
+  const latestBtn = $('cfLatestBtn');
+  if (!viewport) return;
+
+  const visibleKeys = cfGetVisibleMonthKeys();
+  cashflowState.visibleKeys = visibleKeys;
+
+  // Dynamic nice Y-axis scaling using ONLY visible months
+  let visibleMax = 0;
+  for (const key of visibleKeys) {
+    const entry = cashflowState.buckets.get(key);
+    if (!entry) continue;
+    if (entry.income > visibleMax) visibleMax = entry.income;
+    if (entry.expense > visibleMax) visibleMax = entry.expense;
+  }
+  const niceCeiling = cfComputeNiceCeiling(visibleMax);
+  if (forceCeiling || niceCeiling !== cashflowState.currentCeiling) {
+    cashflowState.currentCeiling = niceCeiling;
+    cfUpdateYAxisLabels(niceCeiling);
+    cfApplyCeilingToBars(niceCeiling);
+  }
+
+  // Range pill
+  if (rangePill) {
+    rangePill.textContent = cfFormatRangeLabel(visibleKeys);
+  }
+
+  // Navigation buttons & Latest snap-back
+  const maxScroll = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+  const atLeftEdge = viewport.scrollLeft <= 2;
+  const atRightEdge = maxScroll - viewport.scrollLeft <= 2;
+  const canLoadOlder = cfHasMoreBefore();
+
+  if (prevBtn) prevBtn.disabled = atLeftEdge && !canLoadOlder;
+  if (nextBtn) nextBtn.disabled = atRightEdge;
+
+  if (latestBtn) {
+    const showLatest = maxScroll - viewport.scrollLeft > CASHFLOW_LATEST_SNAP_THRESHOLD_PX;
+    latestBtn.classList.toggle('is-hidden', !showLatest);
+    latestBtn.tabIndex = showLatest ? 0 : -1;
+  }
+
+  // Footer totals
+  cfUpdateFooterTotals(visibleKeys);
+}
+
+function cfScheduleViewportUI() {
+  if (cashflowState.rafId !== null) return;
+  cashflowState.rafId = window.requestAnimationFrame(() => {
+    cashflowState.rafId = null;
+    cfUpdateViewportUI();
+  });
+}
+
+function cfBuildTrackMarkup(monthKeys, ceiling) {
+  let prevYear = null;
+  const parts = [];
+  for (const key of monthKeys) {
+    const parsed = cfParseMonthKey(key);
+    if (parsed && prevYear !== null && parsed.y !== prevYear) {
+      parts.push(
+        `<div class="cf-year-divider" aria-hidden="true"><span class="cf-year-badge">${parsed.y}</span></div>`
+      );
+    }
+    if (parsed) prevYear = parsed.y;
+
+    const entry = cashflowState.buckets.get(key) || { income: 0, expense: 0 };
+    const incPct = entry.income > 0 ? Math.max(3, Math.min(100, (entry.income / ceiling) * 100)) : 0;
+    const expPct = entry.expense > 0 ? Math.max(3, Math.min(100, (entry.expense / ceiling) * 100)) : 0;
+    const fullLabel = cfFormatMonthFull(key);
+    const shortLabel = cfFormatMonthShort(key);
+    const isActive = (cashflowState.pinnedMonthKey || cashflowState.hoveredMonthKey) === key;
+
+    parts.push(`
+      <div class="bar-group${isActive ? ' is-active' : ''}" tabindex="0" data-month-key="${escapeHtml(key)}" data-label="${escapeHtml(fullLabel)}" data-income="${entry.income}" data-expense="${entry.expense}" aria-label="${escapeHtml(fullLabel)}: Income ${escapeHtml(formatCurrency(entry.income))}, Expenses ${escapeHtml(formatCurrency(entry.expense))}">
+        <div class="bar income${entry.income > 0 ? '' : ' is-zero'}" style="height:${incPct.toFixed(2)}%"></div>
+        <div class="bar expense${entry.expense > 0 ? '' : ' is-zero'}" style="height:${expPct.toFixed(2)}%"></div>
+        <span class="bar-label">${escapeHtml(shortLabel)}</span>
+      </div>
+    `);
+  }
+  return parts.join('');
+}
+
+function cfPrependOlderChunk() {
+  const viewport = $('cfViewport');
+  const track = $('barGroups');
+  if (!viewport || !track || !cfHasMoreBefore() || cashflowState.isPrepending) return false;
+
+  cashflowState.isPrepending = true;
+  let nextStart = cfAddMonths(cashflowState.loadedStartMonth, -CASHFLOW_CHUNK_SIZE);
+  if (cfCompareMonthKeys(nextStart, cashflowState.earliestMonth) < 0) {
+    nextStart = cashflowState.earliestMonth;
+  }
+  if (nextStart === cashflowState.loadedStartMonth) {
+    cashflowState.isPrepending = false;
+    return false;
+  }
+
+  const prevScrollWidth = viewport.scrollWidth;
+  const prevScrollLeft = viewport.scrollLeft;
+
+  cashflowState.loadedStartMonth = nextStart;
+  const keys = cfRangeMonthKeys(cashflowState.loadedStartMonth, cashflowState.latestMonth);
+  const ceiling = cashflowState.currentCeiling || 1000;
+  track.innerHTML = cfBuildTrackMarkup(keys, ceiling);
+  cfApplyColWidth();
+
+  // Restore exact visual scroll position synchronously so bars never jump
+  const deltaWidth = viewport.scrollWidth - prevScrollWidth;
+  viewport.scrollLeft = Math.max(0, prevScrollLeft + deltaWidth);
+  cashflowState.isPrepending = false;
+  return true;
+}
+
+function cfScrollToLatest({ smooth = false } = {}) {
+  const viewport = $('cfViewport');
+  if (!viewport) return;
+  const targetLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+  if (smooth && typeof viewport.scrollTo === 'function') {
+    viewport.scrollTo({ left: targetLeft, behavior: 'smooth' });
+  } else {
+    viewport.scrollLeft = targetLeft;
+  }
+  cfUpdateViewportUI();
+}
+
+function cfBindControls() {
+  if (cashflowState.controlsBound) return;
+  const viewport = $('cfViewport');
+  const track = $('barGroups');
+  const prevBtn = $('cfPrevBtn');
+  const nextBtn = $('cfNextBtn');
+  const latestBtn = $('cfLatestBtn');
+  if (!viewport || !track) return;
+  cashflowState.controlsBound = true;
+
+  // Scroll listener: rAF-throttled dynamic Y-axis, range pill, footer totals, and lazy backfill
+  viewport.addEventListener('scroll', () => {
+    if (!cashflowState.isPrepending && viewport.scrollLeft <= CASHFLOW_PREPEND_THRESHOLD_PX && cfHasMoreBefore()) {
+      cfPrependOlderChunk();
+    }
+    if (cashflowState.pinnedMonthKey || cashflowState.hoveredMonthKey) {
+      cashflowState.hoveredMonthKey = null;
+      cfClearPinnedMonth();
+    }
+    cfScheduleViewportUI();
+  }, { passive: true });
+
+  // Android Mobile touch isolation: do NOT hijack native horizontal momentum scrolling
+  viewport.addEventListener('touchstart', (e) => {
+    if (viewport.scrollWidth > viewport.clientWidth + 1) {
+      e.stopPropagation();
+    }
+  }, { passive: true });
+  viewport.addEventListener('touchmove', (e) => {
+    if (viewport.scrollWidth > viewport.clientWidth + 1) {
+      e.stopPropagation();
+    }
+  }, { passive: true });
+
+  // Desktop Web: Mouse wheel (wheel DOWN = newer/right, wheel UP = older/left + lazy load)
+  viewport.addEventListener('wheel', (e) => {
+    const canScroll = viewport.scrollWidth > viewport.clientWidth + 1;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      if (e.deltaX < 0 && viewport.scrollLeft <= CASHFLOW_PREPEND_THRESHOLD_PX && cfHasMoreBefore()) {
+        cfPrependOlderChunk();
+      }
+      return; // honor native horizontal trackpad swipe
+    }
+    if (!canScroll && !cfHasMoreBefore()) return;
+    e.preventDefault();
+    if (e.deltaY < 0 && viewport.scrollLeft <= CASHFLOW_PREPEND_THRESHOLD_PX && cfHasMoreBefore()) {
+      cfPrependOlderChunk();
+    }
+    viewport.scrollLeft += e.deltaY;
+    cfScheduleViewportUI();
+  }, { passive: false });
+
+  // Desktop Web: Mouse click-and-drag anywhere inside the chart viewport
+  let dragging = false;
+  let moved = false;
+  let startX = 0;
+  let startScrollLeft = 0;
+  let activePointerId = null;
+
+  viewport.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    if (viewport.scrollWidth <= viewport.clientWidth + 1 && !cfHasMoreBefore()) return;
+    dragging = true;
+    moved = false;
+    startX = e.clientX;
+    startScrollLeft = viewport.scrollLeft;
+    activePointerId = e.pointerId;
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!dragging || e.pointerId !== activePointerId) return;
+    const dx = e.clientX - startX;
+    if (!moved && Math.abs(dx) > 6) {
+      moved = true;
+      viewport.classList.add('is-strip-dragging');
+      cfHideTooltip();
+    }
+    if (moved) {
+      e.preventDefault();
+      if (dx > 0 && viewport.scrollLeft <= CASHFLOW_PREPEND_THRESHOLD_PX && cfHasMoreBefore()) {
+        const beforeW = viewport.scrollWidth;
+        const prepended = cfPrependOlderChunk();
+        if (prepended) {
+          startScrollLeft += (viewport.scrollWidth - beforeW);
+        }
+      }
+      viewport.scrollLeft = startScrollLeft - dx;
+      cfScheduleViewportUI();
+    }
+  });
+
+  const endDrag = (e) => {
+    if (!dragging || (e.pointerId !== undefined && e.pointerId !== activePointerId)) return;
+    dragging = false;
+    activePointerId = null;
+    viewport.classList.remove('is-strip-dragging');
+    if (moved) {
+      const swallowClick = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      };
+      viewport.addEventListener('click', swallowClick, { capture: true, once: true });
+      window.setTimeout(() => {
+        viewport.removeEventListener('click', swallowClick, { capture: true });
+      }, 60);
+    }
+  };
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+
+  // Header navigation buttons
+  prevBtn?.addEventListener('click', () => {
+    const colW = cfGetColWidth(viewport);
+    const step = Math.round(colW * 3);
+    const noOverflow = viewport.scrollWidth <= viewport.clientWidth + 1;
+    if ((viewport.scrollLeft <= CASHFLOW_PREPEND_THRESHOLD_PX || noOverflow) && cfHasMoreBefore()) {
+      cfPrependOlderChunk();
+    }
+    const target = Math.max(0, viewport.scrollLeft - step);
+    if (typeof viewport.scrollTo === 'function') {
+      viewport.scrollTo({ left: target, behavior: 'smooth' });
+    } else {
+      viewport.scrollLeft = target;
+    }
+    window.setTimeout(() => cfUpdateViewportUI(), 260);
+  });
+
+  nextBtn?.addEventListener('click', () => {
+    const colW = cfGetColWidth(viewport);
+    const step = Math.round(colW * 3);
+    const maxScroll = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+    const target = Math.min(maxScroll, viewport.scrollLeft + step);
+    if (typeof viewport.scrollTo === 'function') {
+      viewport.scrollTo({ left: target, behavior: 'smooth' });
+    } else {
+      viewport.scrollLeft = target;
+    }
+    window.setTimeout(() => cfUpdateViewportUI(), 260);
+  });
+
+  latestBtn?.addEventListener('click', () => {
+    cfClearPinnedMonth();
+    cfScrollToLatest({ smooth: true });
+    window.setTimeout(() => cfUpdateViewportUI(), 300);
+  });
+
+  // Hover (Desktop fine pointer) & Tap/Click (pin toggle)
+  track.addEventListener('pointerover', (e) => {
+    if (!cfIsFinePointer() || dragging) return;
+    const group = e.target.closest('.bar-group[data-month-key]');
+    if (!group) return;
+    cashflowState.hoveredMonthKey = group.dataset.monthKey;
+    cfUpdateActiveClasses();
+    cfShowTooltipForGroup(group);
+  });
+
+  track.addEventListener('pointerout', (e) => {
+    if (!cfIsFinePointer()) return;
+    if (!e.relatedTarget || !track.contains(e.relatedTarget) || !e.relatedTarget.closest?.('.bar-group[data-month-key]')) {
+      cashflowState.hoveredMonthKey = null;
+      cfUpdateActiveClasses();
+      if (cashflowState.pinnedMonthKey) {
+        const pinnedEl = track.querySelector(`.bar-group[data-month-key="${cashflowState.pinnedMonthKey}"]`);
+        if (pinnedEl) cfShowTooltipForGroup(pinnedEl);
+        else cfHideTooltip();
+      } else {
+        cfHideTooltip();
+      }
+    }
+  });
+
+  track.addEventListener('click', (e) => {
+    const group = e.target.closest('.bar-group[data-month-key]');
+    if (!group) return;
+    const key = group.dataset.monthKey;
+    if (cashflowState.pinnedMonthKey === key) {
+      cfClearPinnedMonth();
+    } else {
+      cashflowState.pinnedMonthKey = key;
+      cfUpdateActiveClasses();
+      cfShowTooltipForGroup(group);
+      cfUpdateFooterTotals(cashflowState.visibleKeys);
+    }
+  });
+
+  track.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      const group = e.target.closest('.bar-group[data-month-key]');
+      if (!group) return;
+      e.preventDefault();
+      group.click();
+    }
+  });
+
+  // Dismiss pinned tooltip on outside click or Escape
+  document.addEventListener('click', (e) => {
+    if (!cashflowState.pinnedMonthKey) return;
+    if (e.target.closest('.bar-group[data-month-key]') || e.target.closest('#chartTooltip')) return;
+    cfClearPinnedMonth();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && cashflowState.pinnedMonthKey) {
+      cfClearPinnedMonth();
+    }
+  });
+
+  // Responsive column sizing on resize/orientation change
+  if (typeof ResizeObserver === 'function') {
+    cashflowState.resizeObserver = new ResizeObserver(() => {
+      const prevMax = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+      const wasAtRight = prevMax - viewport.scrollLeft <= 12;
+      cfApplyColWidth();
+      if (wasAtRight) {
+        viewport.scrollLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+      }
+      cfScheduleViewportUI();
+    });
+    cashflowState.resizeObserver.observe(viewport);
+  }
+}
+
+function renderBarChart(scopedTxns, options = {}) {
+  cfBindControls();
+
   const targetId = state.selectedAccountId === 'all' ? null : String(state.selectedAccountId);
-
-  const filtered = period === 'month'
-    ? scopedTxns.filter((tx) => {
-        const d = new Date(tx.date + 'T00:00:00');
-        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-      })
-    : scopedTxns;
-
   const buckets = new Map();
-  let totalInc = 0;
-  let totalExp = 0;
+  let earliest = null;
 
-  for (const tx of filtered) {
-    const key = (tx.date || '').slice(0, 7) || 'Unknown';
+  for (const tx of scopedTxns) {
+    const key = (tx.date || '').slice(0, 7);
+    if (!cfParseMonthKey(key)) continue;
     if (!buckets.has(key)) buckets.set(key, { income: 0, expense: 0 });
     const entry = buckets.get(key);
     const amt = Number(tx.amount) || 0;
 
     if (tx.type === 'INCOME') {
       entry.income += amt;
-      totalInc += amt;
+      if (!earliest || cfCompareMonthKeys(key, earliest) < 0) earliest = key;
     } else if (tx.type === 'EXPENSE') {
       entry.expense += amt;
-      totalExp += amt;
+      if (!earliest || cfCompareMonthKeys(key, earliest) < 0) earliest = key;
     } else if (tx.type === 'TRANSFER' && targetId !== null) {
       if (tx.toAccountId && String(tx.toAccountId) === targetId) {
         entry.income += amt;
-        totalInc += amt;
+        if (!earliest || cfCompareMonthKeys(key, earliest) < 0) earliest = key;
       } else if (String(tx.accountId) === targetId) {
         entry.expense += amt;
-        totalExp += amt;
+        if (!earliest || cfCompareMonthKeys(key, earliest) < 0) earliest = key;
       }
     }
   }
 
-  const sortedKeys = Array.from(buckets.keys()).sort().slice(-6);
-  const maxVal = Math.max(
-    1000,
-    ...sortedKeys.map((k) => Math.max(buckets.get(k).income, buckets.get(k).expense))
+  const latestMonth = cfGetCurrentMonthKey();
+  const earliestMonth = earliest && cfCompareMonthKeys(earliest, latestMonth) <= 0 ? earliest : latestMonth;
+
+  cashflowState.buckets = buckets;
+  cashflowState.latestMonth = latestMonth;
+  cashflowState.earliestMonth = earliestMonth;
+
+  const scopeKey = String(state.selectedAccountId);
+  const shouldReset = Boolean(
+    options.reset ||
+    !cashflowState.hasInitialized ||
+    !cashflowState.loadedStartMonth ||
+    cashflowState.lastAccountScope !== scopeKey
   );
 
-  const yLabels = document.querySelector('.chart-y-labels');
-  if (yLabels) {
-    yLabels.innerHTML = [1, 0.75, 0.5, 0.25, 0]
-      .map((f) => `<span>${formatCompactCurrency(maxVal * f)}</span>`)
-      .join('');
+  cashflowState.lastAccountScope = scopeKey;
+  if (shouldReset) {
+    cashflowState.loadedStartMonth = cfAddMonths(latestMonth, -(CASHFLOW_CHUNK_SIZE - 1));
+    cashflowState.pinnedMonthKey = null;
+    cashflowState.hoveredMonthKey = null;
+    cfHideTooltip();
   }
 
-  const barGroups = $('barGroups');
-  const tooltip = $('chartTooltip');
-  if (tooltip) {
-    tooltip.classList.add('hidden');
-    tooltip.setAttribute('aria-hidden', 'true');
+  const track = $('barGroups');
+  const viewport = $('cfViewport');
+  if (!track || !viewport) return;
+
+  cfApplyColWidth();
+  const keys = cfRangeMonthKeys(cashflowState.loadedStartMonth, cashflowState.latestMonth);
+
+  // Use initial ceiling for first paint from these keys so heights look accurate immediately
+  let initialMax = 0;
+  for (const k of keys) {
+    const e = buckets.get(k);
+    if (!e) continue;
+    if (e.income > initialMax) initialMax = e.income;
+    if (e.expense > initialMax) initialMax = e.expense;
+  }
+  const initialCeiling = cfComputeNiceCeiling(initialMax);
+  cashflowState.currentCeiling = initialCeiling;
+  cfUpdateYAxisLabels(initialCeiling);
+  track.innerHTML = cfBuildTrackMarkup(keys, initialCeiling);
+
+  const prevScrollLeft = viewport.scrollLeft;
+  cashflowState.hasInitialized = true;
+
+  if (shouldReset) {
+    viewport.scrollLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+  } else {
+    viewport.scrollLeft = Math.min(prevScrollLeft, Math.max(0, viewport.scrollWidth - viewport.clientWidth));
   }
 
-  if (barGroups) {
-    if (sortedKeys.length === 0) {
-      barGroups.innerHTML = '<div class="bar-group"><span class="bar-label">No data</span></div>';
-    } else {
-      barGroups.innerHTML = sortedKeys.map((key) => {
-        const { income, expense } = buckets.get(key);
-        const incH = Math.max(2, Math.round((income / maxVal) * 100));
-        const expH = Math.max(2, Math.round((expense / maxVal) * 100));
-        const labelDate = new Date(key + '-01T00:00:00');
-        const label = Number.isNaN(labelDate.getTime())
-          ? key
-          : labelDate.toLocaleDateString('en-US', { month: 'short' });
-        const fullLabel = Number.isNaN(labelDate.getTime())
-          ? key
-          : labelDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-
-        return `
-          <div class="bar-group" tabindex="0" data-label="${escapeHtml(fullLabel)}" data-income="${income}" data-expense="${expense}" aria-label="${escapeHtml(fullLabel)}: Income ${formatCurrency(income)}, Expenses ${formatCurrency(expense)}">
-            <div class="bar income" style="height:${incH}%"></div>
-            <div class="bar expense" style="height:${expH}%"></div>
-            <span class="bar-label">${escapeHtml(label)}</span>
-          </div>
-        `;
-      }).join('');
-    }
-
-    if (!barGroups._tooltipBound) {
-      barGroups._tooltipBound = true;
-      const showTooltip = (group) => {
-        const tip = $('chartTooltip');
-        const plot = barGroups.closest('.chart-plot');
-        if (!tip || !plot || !group || !group.dataset.label) return;
-        const inc = Number(group.dataset.income) || 0;
-        const exp = Number(group.dataset.expense) || 0;
-        const palette = getActiveChartPalette();
-        tip.innerHTML = `
-          <strong>${escapeHtml(group.dataset.label)}</strong>
-          <div class="chart-tooltip-row"><span><i style="background:${escapeHtml(palette.inflow)}"></i>Income</span><b>${escapeHtml(formatCurrency(inc))}</b></div>
-          <div class="chart-tooltip-row"><span><i style="background:${escapeHtml(palette.outflow)}"></i>Expenses</span><b>${escapeHtml(formatCurrency(exp))}</b></div>
-        `;
-        tip.classList.remove('hidden');
-        tip.setAttribute('aria-hidden', 'false');
-        const plotRect = plot.getBoundingClientRect();
-        const grpRect = group.getBoundingClientRect();
-        const tipHalf = (tip.offsetWidth || 120) / 2;
-        const rawLeft = grpRect.left - plotRect.left + grpRect.width / 2;
-        const clampedLeft = Math.max(tipHalf + 2, Math.min(plotRect.width - tipHalf - 2, rawLeft));
-        tip.style.left = `${clampedLeft}px`;
-        tip.style.top = '0px';
-      };
-      const hideTooltip = () => {
-        const tip = $('chartTooltip');
-        if (!tip) return;
-        tip.classList.add('hidden');
-        tip.setAttribute('aria-hidden', 'true');
-      };
-      barGroups.addEventListener('pointerover', (e) => {
-        const group = e.target.closest('.bar-group[data-label]');
-        if (group) showTooltip(group);
-      });
-      barGroups.addEventListener('pointerout', (e) => {
-        if (!e.relatedTarget || !barGroups.contains(e.relatedTarget) || !e.relatedTarget.closest?.('.bar-group[data-label]')) {
-          hideTooltip();
-        }
-      });
-      barGroups.addEventListener('focusin', (e) => {
-        const group = e.target.closest('.bar-group[data-label]');
-        if (group) showTooltip(group);
-      });
-      barGroups.addEventListener('focusout', (e) => {
-        if (!e.relatedTarget || !barGroups.contains(e.relatedTarget)) {
-          hideTooltip();
-        }
-      });
-    }
-  }
-
-  $('incomeCaption').textContent = formatCompactCurrency(totalInc);
-  $('expenseCaption').textContent = formatCompactCurrency(totalExp);
+  cfUpdateViewportUI({ forceCeiling: true });
 }
 
 function renderDonutChart(scopedTxns) {
@@ -6950,52 +7560,6 @@ function bindEvents() {
   document.querySelectorAll('.type-option').forEach((btn) => {
     btn.addEventListener('click', () => setTransactionType(btn.dataset.type));
   });
-
-  const periodInput = $('periodSelect');
-  const periodWrap = $('period-dropdown');
-  const periodTrigger = $('period-trigger');
-  const periodLabel = $('period-trigger-label');
-  const periodMenu = $('period-menu');
-
-  const closePeriodMenu = () => {
-    if (!periodMenu || !periodTrigger) return;
-    periodMenu.classList.add('hidden');
-    periodTrigger.setAttribute('aria-expanded', 'false');
-  };
-
-  if (periodTrigger && periodMenu && periodInput) {
-    periodTrigger.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const willOpen = periodMenu.classList.contains('hidden');
-      periodMenu.classList.toggle('hidden', !willOpen);
-      periodTrigger.setAttribute('aria-expanded', String(willOpen));
-    });
-
-    periodMenu.addEventListener('click', (e) => {
-      const opt = e.target.closest('.custom-select-option[data-value]');
-      if (!opt) return;
-      const value = opt.dataset.value || 'all';
-      periodInput.value = value;
-      if (periodLabel) periodLabel.textContent = value === 'month' ? 'This month' : 'All time';
-      periodMenu.querySelectorAll('.custom-select-option').forEach((el) => {
-        const selected = el.dataset.value === value;
-        el.classList.toggle('active', selected);
-        el.setAttribute('aria-selected', String(selected));
-      });
-      closePeriodMenu();
-      renderBarChart(getScopedTransactions(getEffectiveTransactions()));
-    });
-
-    document.addEventListener('click', (e) => {
-      if (periodWrap && !periodWrap.contains(e.target)) closePeriodMenu();
-    });
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closePeriodMenu();
-    });
-  }
-
-  periodInput?.addEventListener('change', () => renderBarChart(getScopedTransactions(getEffectiveTransactions())));
 
   initAllCustomSelects();
   wireAccountDeletionAndRecovery();

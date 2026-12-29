@@ -3804,51 +3804,103 @@ body.scroll-locked .topbar {
   white-space: nowrap;
 }
 
+.history-wallet-pill[aria-expanded="true"] .yd-chevron {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
 .history-wallet-popover {
   position: fixed;
   top: 0;
   left: 0;
-  min-width: 224px;
+  min-width: 228px;
+  max-width: calc(100vw - 24px);
   max-height: 260px;
   overflow-y: auto;
-  background-color: #161618;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--border);
   border-radius: 14px;
-  padding: 8px;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.65);
-  z-index: 90;
+  padding: 6px;
+  box-shadow: var(--specular), 0 18px 42px rgba(0, 0, 0, 0.36);
+  z-index: 120;
   display: grid;
-  gap: 4px;
+  gap: 2px;
+}
+
+.history-wallet-popover::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 :root[data-theme="light"] .history-wallet-popover {
-  background-color: #ffffff;
+  background: color-mix(in srgb, var(--panel) 96%, transparent);
   border-color: var(--border);
-  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14);
+  box-shadow: var(--specular), 0 16px 36px rgba(15, 23, 42, 0.16);
 }
 
 .history-wallet-option {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 8px 10px;
+  gap: 10px;
+  padding: 9px 10px;
   border-radius: 10px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--text);
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 .history-wallet-option:hover {
-  background: var(--panel2);
+  background: var(--accent-soft);
 }
 
 .history-wallet-option input[type="checkbox"] {
-  accent-color: var(--accent);
-  width: 15px;
-  height: 15px;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
   margin: 0;
+  border-radius: 6px;
+  border: 1.5px solid var(--border);
+  background: color-mix(in srgb, var(--panel2) 78%, transparent);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
   cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.history-wallet-option input[type="checkbox"]:checked {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3.5 8.5 6.5 11.5 12.5 4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 12px 12px;
+}
+
+.debts-heading-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.debts-back-btn {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .history-wallet-dot {
@@ -5276,11 +5328,34 @@ tbody tr:last-child td {
   flex-wrap: nowrap;
   gap: 8px;
   overflow-x: auto;
-  scroll-behavior: smooth;
+  overflow-y: hidden;
+  min-width: 0;
+  max-width: 100%;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
   padding: 4px 2px 6px;
   margin: -2px -2px 2px;
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+@media (pointer: fine) {
+  .tx-wallet-strip,
+  .tx-desc-chips {
+    cursor: grab;
+  }
+  .tx-wallet-strip.is-strip-dragging,
+  .tx-desc-chips.is-strip-dragging {
+    cursor: grabbing;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
+.tx-wallet-strip.has-overflow-right,
+.tx-desc-chips.has-overflow-right {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 26px), transparent 100%);
 }
 
 .tx-wallet-strip:hover {
@@ -6742,7 +6817,7 @@ tbody tr:last-child td {
   }
 
   .filter-select {
-    padding-right: 26px;
+    padding-right: 12px;
   }
 
   .history-export-btn {
@@ -9228,10 +9303,17 @@ html.native-android #category-list::-webkit-scrollbar {
 
 .tx-desc-chips {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
-  padding: 6px 0 2px;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+  padding: 6px 2px 2px;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -9243,7 +9325,7 @@ html.native-android #category-list::-webkit-scrollbar {
 }
 
 .tx-desc-chip {
-  flex-shrink: 0;
+  flex: 0 0 auto;
   height: 28px;
   padding: 0 11px;
   border-radius: 999px;
@@ -9573,6 +9655,139 @@ html.native-android #category-list::-webkit-scrollbar {
 .tx-draftb-form[data-tx-mode="INCOME"] .tx-draftb-save {
   background: var(--green, #30d158);
   color: #09130c;
+}
+
+.tx-cat-dropdown-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.tx-cat-dropdown-row .yd-select-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.tx-cat-dropdown-row .yd-trigger {
+  height: 38px;
+  font-size: 13.5px;
+  padding: 0 12px;
+  border-radius: 12px;
+}
+
+/* === Portal Calendar Popover (Opaque Frosted Glass, Unclipped) === */
+.calendar-popover.calendar-portal {
+  position: fixed;
+  top: auto;
+  bottom: auto;
+  left: 12px;
+  right: auto;
+  z-index: 160;
+  width: min(296px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 14px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--border);
+  box-shadow: var(--specular), 0 22px 54px rgba(0, 0, 0, 0.56);
+}
+
+:root[data-theme="light"] .calendar-popover.calendar-portal {
+  background: color-mix(in srgb, var(--panel) 96%, transparent);
+  box-shadow: var(--specular), 0 18px 44px rgba(15, 23, 42, 0.22);
+}
+
+/* === History 3-Level Chronological Grouping (Year + Month + Day) === */
+.tx-year-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tx-year-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 4px 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tx-year-label {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.tx-month-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tx-month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel2) 72%, transparent);
+  border: 1px solid var(--border);
+}
+
+.tx-month-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: 0.01em;
+}
+
+.tx-breakdown-pills {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tx-bd-inc {
+  color: var(--green, #30d158);
+}
+
+.tx-bd-exp {
+  color: var(--red, #ff453a);
+}
+
+.tx-bd-net {
+  color: var(--muted);
+}
+
+.tx-bd-net.income {
+  color: var(--green, #30d158);
+}
+
+.tx-bd-net.expense {
+  color: var(--red, #ff453a);
+}
+
+.tx-bd-sep {
+  color: var(--muted);
+  opacity: 0.5;
 }
 
 .tx-draftb-form[data-tx-mode="TRANSFER"] .tx-draftb-save {

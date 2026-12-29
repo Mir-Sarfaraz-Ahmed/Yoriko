@@ -544,7 +544,7 @@
             <div class="history-wallet-filter" id="history-wallet-filter-wrap">
               <button type="button" class="select-control history-wallet-pill" id="history-wallet-filter-btn" aria-expanded="false" aria-controls="history-wallet-popover">
                 <span id="history-wallet-filter-label">All Wallets</span>
-                <span aria-hidden="true">▾</span>
+                <svg class="yd-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
               </button>
               <div class="history-wallet-popover hidden" id="history-wallet-popover" role="dialog" aria-label="Filter by wallets"></div>
             </div>
@@ -555,7 +555,6 @@
                 <option value="EXPENSE">Expense</option>
                 <option value="TRANSFER">Transfer</option>
               </select>
-              <span class="history-type-caret" aria-hidden="true">▾</span>
             </div>
             <button type="button" class="secondary-button compact-btn history-export-btn" id="history-export-pdf-btn" title="Export filtered PDF report">Export PDF</button>
             <button type="button" class="secondary-button compact-btn history-export-btn" id="history-export-csv-btn" title="Export filtered CSV">Export CSV</button>
@@ -581,10 +580,13 @@
 
       <!-- Friends & IOUs View -->
       <section class="debts-view hidden" id="debts-view" aria-label="Friends and IOUs">
-        <div class="page-heading">
-          <div>
-            <p class="eyebrow">SHARED LEDGER</p>
-            <h1>Friends &amp; IOUs</h1>
+        <div class="page-heading debts-page-heading">
+          <div class="debts-heading-left">
+            <button type="button" class="secondary-button compact-btn debts-back-btn" id="debts-back-btn" aria-label="Back to Dashboard">← Back</button>
+            <div>
+              <p class="eyebrow">SHARED LEDGER</p>
+              <h1>Friends &amp; IOUs</h1>
+            </div>
           </div>
           <button type="button" class="primary-button" id="open-debt-modal"><span>＋</span> Add IOU</button>
         </div>
@@ -725,26 +727,14 @@
             <button type="button" class="date-chip active" data-date-chip="today">Today</button>
             <button type="button" class="date-chip date-chip-custom" id="tx-date-custom-btn" data-date-chip="custom" aria-expanded="false" aria-controls="tx-calendar-popover">Custom</button>
           </div>
-          <div class="calendar-popover hidden" id="tx-calendar-popover" role="dialog" aria-label="Select transaction date">
-            <div class="calendar-header">
-              <button type="button" class="calendar-nav-btn" id="cal-prev-month" aria-label="Previous month">‹</button>
-              <strong class="calendar-month-label" id="cal-month-label">December 2026</strong>
-              <button type="button" class="calendar-nav-btn" id="cal-next-month" aria-label="Next month">›</button>
-            </div>
-            <div class="calendar-weekdays" aria-hidden="true">
-              <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
-            </div>
-            <div class="calendar-days" id="cal-days"></div>
-          </div>
         </div>
 
-        <!-- 5. Dedicated Bounded Horizontal Category Slide Bar + Pinned + New -->
+        <!-- 5. Category Unified Custom Dropdown + Pinned + New -->
         <div class="tx-draftb-section tx-draftb-cat-section" id="tx-category-group">
-          <div class="tx-cat-row">
-            <div class="tx-cat-strip" id="tx-category-strip" role="radiogroup" aria-label="Category"></div>
+          <div class="tx-cat-dropdown-row">
+            <select class="form-input tx-cat-select" id="transactionCategory" aria-label="Category" required></select>
             <button type="button" class="tx-cat-new-btn" id="open-new-category-btn">＋ New</button>
           </div>
-          <select class="form-input yd-select-hidden" id="transactionCategory" required></select>
         </div>
 
         <!-- 6. Description Input + Dynamic Personalized Suggestion Chips -->
@@ -1673,6 +1663,19 @@
         <button type="button" class="danger-outline-btn" id="tx-detail-delete-btn">Delete</button>
       </div>
     </section>
+  </div>
+
+  <!-- Top-Level Portal Calendar Popover (never clipped by modal overflow) -->
+  <div class="calendar-popover calendar-portal hidden" id="tx-calendar-popover" role="dialog" aria-modal="true" aria-label="Select transaction date">
+    <div class="calendar-header">
+      <button type="button" class="calendar-nav-btn" id="cal-prev-month" aria-label="Previous month">‹</button>
+      <strong class="calendar-month-label" id="cal-month-label">December 2026</strong>
+      <button type="button" class="calendar-nav-btn" id="cal-next-month" aria-label="Next month">›</button>
+    </div>
+    <div class="calendar-weekdays" aria-hidden="true">
+      <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+    </div>
+    <div class="calendar-days" id="cal-days"></div>
   </div>
 
   <div class="toast hidden" id="toast" role="status"><span>✓</span><p>Transaction added successfully</p></div>

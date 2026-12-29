@@ -2258,12 +2258,35 @@ function renderTransactionsTable(scopedTxns) {
   if (mobileFeed) {
     const todayIso = getLocalIsoDate(0);
     const yesterdayIso = getLocalIsoDate(-1);
-    const groups = new Map();
-    for (const tx of visibleRows) {
-      const key = String(tx.date || '').slice(0, 10) || 'unknown';
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(tx);
-    }
+    const monthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+
+    const calcTotals = (list) => {
+      let inc = 0;
+      let exp = 0;
+      for (const tx of list) {
+        const t = String(tx.type || '').toUpperCase();
+        if (t === 'INCOME') inc += Number(tx.amount || 0);
+        else if (t === 'EXPENSE') exp += Number(tx.amount || 0);
+      }
+      return { inc, exp, net: inc - exp };
+    };
+
+    const renderBreakdown = ({ inc, exp, net }) => {
+      const netCls = net > 0 ? 'income' : net < 0 ? 'expense' : '';
+      const netSign = net > 0 ? '+' : net < 0 ? '-' : '';
+      return `
+        <span class="tx-breakdown-pills">
+          <span class="tx-bd-inc">+${formatCurrency(inc)}</span>
+          <span class="tx-bd-sep">·</span>
+          <span class="tx-bd-exp">-${formatCurrency(exp)}</span>
+          <span class="tx-bd-sep">·</span>
+          <span class="tx-bd-net ${netCls}">Net ${netSign}${formatCurrency(Math.abs(net))}</span>
+        </span>
+      `;
+    };
 
     const formatGroupHeading = (iso) => {
       if (iso === todayIso) return 'Today';
@@ -2271,41 +2294,101 @@ function renderTransactionsTable(scopedTxns) {
       return formatDate(iso);
     };
 
-    mobileFeed.innerHTML = Array.from(groups.entries()).map(([dateKey, items]) => {
-      const net = items.reduce((sum, tx) => {
-        if (tx.type === 'INCOME') return sum + Number(tx.amount || 0);
-        if (tx.type === 'EXPENSE') return sum - Number(tx.amount || 0);
-        return sum;
-      }, 0);
-      const netClass = net > 0 ? 'income' : net < 0 ? 'expense' : '';
-      const netText = net === 0 ? '' : `${net > 0 ? '+' : '-'}${formatCurrency(Math.abs(net))}`;
+    // Precompute Year & Month totals from the full filtered set (excluding transfers)
+    const yearTotals = new Map();
+    const monthTotals = new Map();
+    for (const tx of filtered) {
+      const dateStr = String(tx.date || tx.occurred_at || '').slice(0, 10);
+      const yKey = /^\d{4}/.test(dateStr) ? dateStr.slice(0, 4) : 'Unknown';
+      const mKey = /^\d{4}-\d{2}/.test(dateStr) ? dateStr.slice(0, 7) : `${yKey}-00`;
+      if (!yearTotals.has(yKey)) yearTotals.set(yKey, []);
+      yearTotals.get(yKey).push(tx);
+      if (!monthTotals.has(mKey)) monthTotals.set(mKey, []);
+      monthTotals.get(mKey).push(tx);
+    }
 
-      const rowsHtml = items.map((tx) => {
-        const typeLower = (tx.type || 'EXPENSE').toLowerCase();
-        const icon = tx.type === 'INCOME' ? '↙' : tx.type === 'TRANSFER' ? '⇄' : '↗';
-        const sign = tx.type === 'INCOME' ? '+' : tx.type === 'TRANSFER' ? '' : '-';
-        const meta = tx.type === 'TRANSFER' && tx.toAccountName
-          ? `${tx.accountName} → ${tx.toAccountName}`
-          : `${tx.accountName || 'Wallet'} · ${tx.category || 'General'}`;
+    // Group visibleRows hierarchically: Year -> Month -> Day
+    const tree = new Map();
+    for (const tx of visibleRows) {
+      const dateStr = String(tx.date || tx.occurred_at || '').slice(0, 10) || 'unknown';
+      const yKey = /^\d{4}/.test(dateStr) ? dateStr.slice(0, 4) : 'Unknown';
+      const mKey = /^\d{4}-\d{2}/.test(dateStr) ? dateStr.slice(0, 7) : `${yKey}-00`;
+      if (!tree.has(yKey)) tree.set(yKey, new Map());
+      const mMap = tree.get(yKey);
+      if (!mMap.has(mKey)) mMap.set(mKey, new Map());
+      const dMap = mMap.get(mKey);
+      if (!dMap.has(dateStr)) dMap.set(dateStr, []);
+      dMap.get(dateStr).push(tx);
+    }
+
+    const formatMonthLabel = (mKey) => {
+      const parts = mKey.split('-');
+      const y = parts[0];
+      const mIdx = Number(parts[1]) - 1;
+      if (mIdx >= 0 && mIdx < 12) return `${monthNames[mIdx]} ${y}`;
+      return y;
+    };
+
+    mobileFeed.innerHTML = Array.from(tree.entries()).map(([yKey, mMap]) => {
+      const yTot = calcTotals(yearTotals.get(yKey) || []);
+      const monthsHtml = Array.from(mMap.entries()).map(([mKey, dMap]) => {
+        const mTot = calcTotals(monthTotals.get(mKey) || []);
+        const daysHtml = Array.from(dMap.entries()).map(([dateKey, items]) => {
+          const dayTot = calcTotals(items);
+          const showDayNet = items.length >= 2 && dayTot.net !== 0;
+          const netClass = dayTot.net > 0 ? 'income' : dayTot.net < 0 ? 'expense' : '';
+          const netText = showDayNet
+            ? `${dayTot.net > 0 ? '+' : '-'}${formatCurrency(Math.abs(dayTot.net))}`
+            : '';
+
+          const rowsHtml = items.map((tx) => {
+            const typeLower = (tx.type || 'EXPENSE').toLowerCase();
+            const icon = tx.type === 'INCOME' ? '↙' : tx.type === 'TRANSFER' ? '⇄' : '↗';
+            const sign = tx.type === 'INCOME' ? '+' : tx.type === 'TRANSFER' ? '' : '-';
+            const meta = tx.type === 'TRANSFER' && tx.toAccountName
+              ? `${tx.accountName} → ${tx.toAccountName}`
+              : `${tx.accountName || 'Wallet'} · ${tx.category || 'General'}`;
+            return `
+              <button type="button" class="tx-mobile-row" data-open-tx="${escapeHtml(String(tx.id))}">
+                <span class="transaction-icon ${escapeHtml(typeLower)}">${icon}</span>
+                <span class="tx-mobile-row-copy">
+                  <span class="tx-mobile-row-title">${escapeHtml(tx.description)}</span>
+                  <span class="tx-mobile-row-meta">${escapeHtml(meta)}</span>
+                </span>
+                <span class="tx-mobile-row-amount ${escapeHtml(typeLower)}">${sign}${formatCurrency(tx.amount)}</span>
+              </button>
+            `;
+          }).join('');
+
+          return `
+            <div class="tx-day-group" data-day="${escapeHtml(dateKey)}" data-tx-count="${items.length}">
+              <div class="tx-day-head">
+                <span>${escapeHtml(formatGroupHeading(dateKey))}</span>
+                ${netText ? `<span class="tx-day-net ${netClass}">${netText}</span>` : ''}
+              </div>
+              ${rowsHtml}
+            </div>
+          `;
+        }).join('');
+
         return `
-          <button type="button" class="tx-mobile-row" data-open-tx="${escapeHtml(String(tx.id))}">
-            <span class="transaction-icon ${escapeHtml(typeLower)}">${icon}</span>
-            <span class="tx-mobile-row-copy">
-              <span class="tx-mobile-row-title">${escapeHtml(tx.description)}</span>
-              <span class="tx-mobile-row-meta">${escapeHtml(meta)}</span>
-            </span>
-            <span class="tx-mobile-row-amount ${escapeHtml(typeLower)}">${sign}${formatCurrency(tx.amount)}</span>
-          </button>
+          <div class="tx-month-group" data-month="${escapeHtml(mKey)}">
+            <div class="tx-month-head">
+              <span class="tx-month-label">${escapeHtml(formatMonthLabel(mKey))}</span>
+              ${renderBreakdown(mTot)}
+            </div>
+            ${daysHtml}
+          </div>
         `;
       }).join('');
 
       return `
-        <div class="tx-day-group">
-          <div class="tx-day-head">
-            <span>${escapeHtml(formatGroupHeading(dateKey))}</span>
-            ${netText ? `<span class="tx-day-net ${netClass}">${netText}</span>` : ''}
+        <div class="tx-year-group" data-year="${escapeHtml(yKey)}">
+          <div class="tx-year-head">
+            <span class="tx-year-label">${escapeHtml(yKey)}</span>
+            ${renderBreakdown(yTot)}
           </div>
-          ${rowsHtml}
+          ${monthsHtml}
         </div>
       `;
     }).join('');
@@ -2320,53 +2403,38 @@ function renderTransactionsTable(scopedTxns) {
   }
 }
 
-// Safe Shunting-Yard Arithmetic Evaluator (no eval / Function)
+// Safe Left-to-Right Pocket Calculator Evaluator (NO BODMAS, NO eval / Function)
 function safeEvalArithmetic(expr) {
   const cleaned = String(expr || '').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').trim();
   if (!cleaned) return null;
   const tokens = cleaned.match(/(\d+(?:\.\d+)?|\.\d+|[+\-*/])/g);
   if (!tokens || tokens.length === 0) return null;
-  // Strip trailing operator
+  // Strip trailing operators cleanly
   while (tokens.length && /^[+\-*/]$/.test(tokens[tokens.length - 1])) {
     tokens.pop();
   }
   if (!tokens.length) return null;
 
-  const prec = { '+': 1, '-': 1, '*': 2, '/': 2 };
-  const values = [];
-  const ops = [];
-  const applyOp = () => {
-    const op = ops.pop();
-    const b = values.pop();
-    const a = values.pop();
-    if (a === undefined || b === undefined) return false;
-    if (op === '+') values.push(a + b);
-    else if (op === '-') values.push(a - b);
-    else if (op === '*') values.push(a * b);
-    else if (op === '/') {
-      if (b === 0) return false;
-      values.push(a / b);
-    }
-    return true;
-  };
+  let acc = Number(tokens[0]);
+  if (!Number.isFinite(acc)) return null;
 
-  for (const tok of tokens) {
-    if (/^[+\-*/]$/.test(tok)) {
-      while (ops.length && prec[ops[ops.length - 1]] >= prec[tok]) {
-        if (!applyOp()) return null;
-      }
-      ops.push(tok);
+  for (let i = 1; i + 1 < tokens.length; i += 2) {
+    const op = tokens[i];
+    const rhs = Number(tokens[i + 1]);
+    if (!Number.isFinite(rhs)) return null;
+    if (op === '+') acc += rhs;
+    else if (op === '-') acc -= rhs;
+    else if (op === '*') acc *= rhs;
+    else if (op === '/') {
+      if (rhs === 0) return null;
+      acc /= rhs;
     } else {
-      const n = Number(tok);
-      if (!Number.isFinite(n)) return null;
-      values.push(n);
+      return null;
     }
+    if (!Number.isFinite(acc)) return null;
   }
-  while (ops.length) {
-    if (!applyOp()) return null;
-  }
-  if (values.length !== 1 || !Number.isFinite(values[0])) return null;
-  return Math.max(0, Math.round(values[0] * 100) / 100);
+
+  return Math.max(0, Math.round(acc * 100) / 100);
 }
 
 function formatExprDisplay(expr) {
@@ -2710,7 +2778,6 @@ function getMergedCategories(type) {
 
 function populateCategorySelect(type, selectValue = null) {
   const select = $('transactionCategory');
-  const strip = $('tx-category-strip');
   if (!select) return;
   const list = getCategoriesForType(type);
   select.innerHTML = list
@@ -2725,18 +2792,7 @@ function populateCategorySelect(type, selectValue = null) {
     if (matchById) select.value = String(matchById.id);
     else if (matchByLabel) select.value = String(matchByLabel.id);
   }
-
-  if (strip) {
-    const activeId = String(select.value || '');
-    strip.innerHTML = list.map((c) => {
-      const isActive = String(c.id) === activeId;
-      const emoji = c.icon ? `<span aria-hidden="true">${escapeHtml(c.icon)}</span>` : '';
-      return `<button type="button" class="tx-cat-chip ${isActive ? 'active' : ''}" data-cat-chip-id="${escapeHtml(c.id)}" role="radio" aria-checked="${isActive}">${emoji}<span>${escapeHtml(c.name)}</span></button>`;
-    }).join('');
-    requestAnimationFrame(() => {
-      strip.querySelector('.tx-cat-chip.active')?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-    });
-  }
+  syncCustomSelect(select);
 }
 
 function renderDescriptionChips() {
@@ -2780,6 +2836,7 @@ function renderDescriptionChips() {
     .map((s) => `<button type="button" class="tx-desc-chip" data-desc-chip="${escapeHtml(s.label)}" data-desc-cat="${escapeHtml(s.categoryId || '')}">${escapeHtml(s.label)}</button>`)
     .join('');
   wrap.classList.remove('hidden');
+  requestAnimationFrame(() => updateStripOverflowMask(wrap));
 }
 
 function renderTxWalletStrip(stripEl, accounts, selectedId) {
@@ -2804,9 +2861,10 @@ function renderTxWalletStrip(stripEl, accounts, selectedId) {
   }).join('');
 
   requestAnimationFrame(() => {
+    updateStripOverflowMask(stripEl);
     const activeChip = stripEl.querySelector('.tx-wallet-chip.active');
     if (activeChip) {
-      activeChip.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      activeChip.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
     }
   });
 }
@@ -2960,6 +3018,127 @@ function renderCalendarPopover() {
   }).join('');
 }
 
+function updateStripOverflowMask(el) {
+  if (!el) return;
+  const hasRight = el.scrollWidth > el.clientWidth + 2 && el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+  el.classList.toggle('has-overflow-right', hasRight);
+}
+
+function attachHorizontalStripScroll(containerEl) {
+  if (!containerEl || containerEl.dataset.hStripBound === '1') return;
+  containerEl.dataset.hStripBound = '1';
+
+  // Desktop mouse wheel: wheel DOWN (+deltaY) scrolls RIGHT (+scrollLeft)
+  containerEl.addEventListener('wheel', (e) => {
+    if (containerEl.scrollWidth <= containerEl.clientWidth + 1) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      return; // honor native horizontal trackpad swipe
+    }
+    e.preventDefault();
+    containerEl.scrollLeft += e.deltaY;
+    updateStripOverflowMask(containerEl);
+  }, { passive: false });
+
+  // Prevent horizontal touch swipes inside strip from triggering bottom-sheet vertical swipe-down
+  containerEl.addEventListener('touchstart', (e) => {
+    if (containerEl.scrollWidth > containerEl.clientWidth + 1) {
+      e.stopPropagation();
+    }
+  }, { passive: true });
+  containerEl.addEventListener('touchmove', (e) => {
+    if (containerEl.scrollWidth > containerEl.clientWidth + 1) {
+      e.stopPropagation();
+    }
+  }, { passive: true });
+
+  // Desktop mouse click-and-drag anywhere inside strip (cards, chips, or empty gap)
+  let dragging = false;
+  let moved = false;
+  let startX = 0;
+  let startScrollLeft = 0;
+  let activePointerId = null;
+
+  containerEl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    if (containerEl.scrollWidth <= containerEl.clientWidth + 1) return;
+    dragging = true;
+    moved = false;
+    startX = e.clientX;
+    startScrollLeft = containerEl.scrollLeft;
+    activePointerId = e.pointerId;
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!dragging || e.pointerId !== activePointerId) return;
+    const dx = e.clientX - startX;
+    if (!moved && Math.abs(dx) > 6) {
+      moved = true;
+      containerEl.classList.add('is-strip-dragging');
+    }
+    if (moved) {
+      e.preventDefault();
+      containerEl.scrollLeft = startScrollLeft - dx;
+      updateStripOverflowMask(containerEl);
+    }
+  });
+
+  const endMouseDrag = (e) => {
+    if (!dragging || (e.pointerId !== undefined && e.pointerId !== activePointerId)) return;
+    dragging = false;
+    activePointerId = null;
+    containerEl.classList.remove('is-strip-dragging');
+    if (moved) {
+      const swallowClick = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      };
+      containerEl.addEventListener('click', swallowClick, { capture: true, once: true });
+      window.setTimeout(() => {
+        containerEl.removeEventListener('click', swallowClick, { capture: true });
+      }, 60);
+    }
+  };
+
+  window.addEventListener('pointerup', endMouseDrag);
+  window.addEventListener('pointercancel', endMouseDrag);
+  containerEl.addEventListener('scroll', () => updateStripOverflowMask(containerEl), { passive: true });
+  requestAnimationFrame(() => updateStripOverflowMask(containerEl));
+}
+
+function positionCalendarPortal() {
+  const popover = $('tx-calendar-popover');
+  const btn = $('tx-date-custom-btn');
+  if (!popover || !btn || popover.classList.contains('hidden')) return;
+
+  const rect = btn.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const edge = 12;
+  const gap = 8;
+
+  const popW = Math.min(296, vw - edge * 2);
+  popover.style.width = `${popW}px`;
+  const popH = popover.offsetHeight || 290;
+
+  let left = rect.right - popW;
+  if (left + popW > vw - edge) left = vw - edge - popW;
+  if (left < edge) left = edge;
+
+  const spaceBelow = vh - rect.bottom - edge - gap;
+  const spaceAbove = rect.top - edge - gap;
+  let top;
+  if (spaceBelow >= popH || spaceBelow >= spaceAbove) {
+    top = Math.min(rect.bottom + gap, vh - edge - popH);
+  } else {
+    top = Math.max(edge, rect.top - gap - popH);
+  }
+  top = Math.max(edge, Math.min(top, vh - edge - popH));
+
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.top = `${Math.round(top)}px`;
+  popover.style.bottom = 'auto';
+}
+
 function toggleCalendarPopover(forceOpen) {
   const popover = $('tx-calendar-popover');
   const customBtn = $('tx-date-custom-btn');
@@ -2969,6 +3148,7 @@ function toggleCalendarPopover(forceOpen) {
   customBtn.setAttribute('aria-expanded', String(shouldOpen));
   if (shouldOpen) {
     renderCalendarPopover();
+    requestAnimationFrame(() => positionCalendarPortal());
   }
 }
 
@@ -6206,7 +6386,7 @@ function bindEvents() {
       toggleEmojiPopover(false);
     }
     const calPopover = $('tx-calendar-popover');
-    if (calPopover && !calPopover.classList.contains('hidden') && !e.target.closest('#tx-date-picker-wrap')) {
+    if (calPopover && !calPopover.classList.contains('hidden') && !calPopover.contains(e.target) && !e.target.closest('#tx-date-picker-wrap')) {
       toggleCalendarPopover(false);
     }
     const debtCalPopover = $('debt-calendar-popover');
@@ -6252,6 +6432,11 @@ function bindEvents() {
     triggerHaptic(8);
     setActiveView('overview');
     if (window.innerWidth <= 767) toggleSidebar(false);
+  });
+  $('debts-back-btn')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    setActiveView('overview');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
   $('nav-debts-btn')?.addEventListener('click', () => {
@@ -6595,35 +6780,27 @@ function bindEvents() {
     renderTxWalletStrip($('tx-to-account-strip'), accounts, dstId);
   });
 
-  ['tx-account-strip', 'tx-to-account-strip'].forEach((id) => {
-    const strip = $(id);
-    strip?.addEventListener('wheel', (e) => {
-      if (strip.scrollWidth <= strip.clientWidth + 2) return;
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-        e.preventDefault();
-        strip.scrollLeft += e.deltaY;
-      }
-    }, { passive: false });
+  ['tx-account-strip', 'tx-to-account-strip', 'tx-desc-chips'].forEach((id) => {
+    attachHorizontalStripScroll($(id));
   });
 
-  // Quick date chips & custom dark-mode calendar popover
+  // Quick date chips & top-level portal calendar popover
   $('tx-date-picker-wrap')?.addEventListener('click', (e) => {
     const chip = e.target.closest('.date-chip');
-    if (chip) {
-      triggerHaptic(8);
-      const mode = chip.dataset.dateChip;
-      if (mode === 'today') {
-        setTransactionDate(getLocalIsoDate(0));
-        toggleCalendarPopover(false);
-      } else if (mode === 'yesterday') {
-        setTransactionDate(getLocalIsoDate(-1));
-        toggleCalendarPopover(false);
-      } else if (mode === 'custom') {
-        toggleCalendarPopover();
-      }
-      return;
+    if (!chip) return;
+    triggerHaptic(8);
+    const mode = chip.dataset.dateChip;
+    if (mode === 'today') {
+      setTransactionDate(getLocalIsoDate(0));
+      toggleCalendarPopover(false);
+    } else if (mode === 'yesterday') {
+      setTransactionDate(getLocalIsoDate(-1));
+      toggleCalendarPopover(false);
+    } else if (mode === 'custom') {
+      toggleCalendarPopover();
     }
-
+  });
+  $('tx-calendar-popover')?.addEventListener('click', (e) => {
     const dayBtn = e.target.closest('.calendar-day[data-cal-date]');
     if (dayBtn) {
       triggerHaptic(8);
@@ -6631,6 +6808,13 @@ function bindEvents() {
       toggleCalendarPopover(false);
     }
   });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('tx-calendar-popover')?.classList.contains('hidden')) {
+      e.stopPropagation();
+      toggleCalendarPopover(false);
+    }
+  });
+  window.addEventListener('resize', positionCalendarPortal);
   $('cal-prev-month')?.addEventListener('click', () => shiftCalendarMonth(-1));
   $('cal-next-month')?.addEventListener('click', () => shiftCalendarMonth(1));
 
@@ -7241,14 +7425,22 @@ function enhanceCustomSelect(selectEl) {
     trigger.setAttribute('aria-expanded', 'true');
 
     const activeItem = menu.querySelector('.yd-option.active');
-    if (activeItem) activeItem.scrollIntoView({ block: 'nearest' });
+    if (activeItem) {
+      const targetTop = activeItem.offsetTop - menu.clientHeight / 2 + activeItem.offsetHeight / 2;
+      if (targetTop > 0) menu.scrollTop = targetTop;
+    }
 
     const onOutside = (e) => {
       if (!menu.contains(e.target) && !trigger.contains(e.target)) closeActiveYdDropdown();
     };
     const onScroll = (e) => {
-      if (menu.contains(e.target)) return;
-      closeActiveYdDropdown();
+      if (e.target === menu || menu.contains(e.target)) return;
+      const tr = trigger.getBoundingClientRect();
+      if (tr.bottom < 0 || tr.top > window.innerHeight) {
+        closeActiveYdDropdown();
+      } else {
+        positionYdMenu(trigger, menu);
+      }
     };
     const onResize = () => closeActiveYdDropdown();
     const onKey = (e) => {
@@ -7274,8 +7466,10 @@ function enhanceCustomSelect(selectEl) {
       }
     };
 
-    window.setTimeout(() => document.addEventListener('pointerdown', onOutside), 0);
-    window.addEventListener('scroll', onScroll, true);
+    const bindTimer = window.setTimeout(() => {
+      document.addEventListener('pointerdown', onOutside);
+      window.addEventListener('scroll', onScroll, true);
+    }, 0);
     window.addEventListener('resize', onResize);
     document.addEventListener('keydown', onKey);
 
@@ -7283,6 +7477,7 @@ function enhanceCustomSelect(selectEl) {
       trigger,
       menu,
       cleanup: () => {
+        window.clearTimeout(bindTimer);
         document.removeEventListener('pointerdown', onOutside);
         window.removeEventListener('scroll', onScroll, true);
         window.removeEventListener('resize', onResize);
@@ -7298,7 +7493,7 @@ function enhanceCustomSelect(selectEl) {
 }
 
 function initAllCustomSelects() {
-  ['typeFilter', 'wallet-type', 'category-type'].forEach((id) => {
+  ['typeFilter', 'transactionCategory', 'wallet-type', 'category-type'].forEach((id) => {
     const el = $(id);
     if (el && el.tagName === 'SELECT') enhanceCustomSelect(el);
   });
@@ -7769,7 +7964,16 @@ function closeTopmostOverlayForBack() {
     return true;
   }
   // 1. Open popover / dropdown
-  const popoverIds = ['sync-status-popover', 'history-wallet-popover', 'calendar-popover', 'debt-calendar-popover', 'emoji-popover'];
+  if (activeYdDropdown) {
+    closeActiveYdDropdown();
+    return true;
+  }
+  const txCal = $('tx-calendar-popover');
+  if (txCal && !txCal.classList.contains('hidden')) {
+    toggleCalendarPopover(false);
+    return true;
+  }
+  const popoverIds = ['sync-status-popover', 'history-wallet-popover', 'debt-calendar-popover', 'emoji-popover'];
   for (const id of popoverIds) {
     const el = $(id);
     if (el && !el.classList.contains('hidden')) {

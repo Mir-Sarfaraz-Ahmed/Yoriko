@@ -567,6 +567,7 @@
             <thead><tr><th>TRANSACTION</th><th class="amount-head">AMOUNT</th><th>ACCOUNT</th><th>CATEGORY</th><th>DATE</th><th>TYPE</th><th></th></tr></thead>
             <tbody id="transactionRows"></tbody>
           </table>
+          <div class="tx-mobile-feed" id="tx-mobile-feed"></div>
           <div class="empty-state hidden" id="emptyState"><strong>No transactions found</strong><p>Add a transaction or adjust your filters.</p></div>
         </div>
         <div class="table-pagination hidden" id="tx-pagination">
@@ -628,7 +629,7 @@
             <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>
           </svg>
         </span>
-        <span class="mob-nav-label">Dashboard</span>
+        <span class="mob-nav-label">Overview</span>
         <span class="mob-nav-dot" aria-hidden="true"></span>
       </button>
 
@@ -696,25 +697,31 @@
 
         <!-- Apple-Cash Amount Display (tap to toggle keypad) -->
         <div class="tx-amount-stage">
+          <div class="tx-amount-expr hidden" id="tx-amount-expr" aria-live="polite"></div>
           <button type="button" class="tx-amount-display" id="tx-amount-display" aria-label="Tap to toggle amount keypad">₹0</button>
           <span class="tx-amount-hint" id="tx-amount-hint">Tap amount to open keypad</span>
           <input class="form-input tx-amount-input hidden" id="transactionAmount" type="number" min="0.01" step="0.01" placeholder="0.00" required aria-label="Amount in rupees">
         </div>
 
-        <!-- Interactive 3x4 Tactile Squircle Keypad (hidden by default until tapped) -->
-        <div class="tx-keypad hidden" id="tx-keypad" role="group" aria-label="Amount keypad">
+        <!-- Interactive Calculator Tactile Squircle Keypad (hidden by default until tapped) -->
+        <div class="tx-keypad tx-calc-keypad hidden" id="tx-keypad" role="group" aria-label="Amount keypad">
           <button type="button" class="keypad-key" data-key="1">1</button>
           <button type="button" class="keypad-key" data-key="2">2</button>
           <button type="button" class="keypad-key" data-key="3">3</button>
+          <button type="button" class="keypad-key keypad-op" data-key="+" aria-label="Add">+</button>
           <button type="button" class="keypad-key" data-key="4">4</button>
           <button type="button" class="keypad-key" data-key="5">5</button>
           <button type="button" class="keypad-key" data-key="6">6</button>
+          <button type="button" class="keypad-key keypad-op" data-key="-" aria-label="Subtract">−</button>
           <button type="button" class="keypad-key" data-key="7">7</button>
           <button type="button" class="keypad-key" data-key="8">8</button>
           <button type="button" class="keypad-key" data-key="9">9</button>
+          <button type="button" class="keypad-key keypad-op" data-key="*" aria-label="Multiply">×</button>
           <button type="button" class="keypad-key" data-key=".">.</button>
           <button type="button" class="keypad-key" data-key="0">0</button>
           <button type="button" class="keypad-key keypad-backspace" data-key="backspace" aria-label="Backspace">⌫</button>
+          <button type="button" class="keypad-key keypad-op" data-key="/" aria-label="Divide">÷</button>
+          <button type="button" class="keypad-key keypad-eq" data-key="=" aria-label="Equals">=</button>
           <button type="button" class="keypad-key keypad-done" data-key="done">Done</button>
         </div>
 
@@ -731,6 +738,7 @@
 
         <label class="form-label" for="transactionTitle">Description</label>
         <input class="form-input" id="transactionTitle" type="text" placeholder="Description" maxlength="60">
+        <div class="tx-desc-chips hidden" id="tx-desc-chips" aria-label="Suggested descriptions"></div>
 
         <div class="form-row">
           <div class="date-picker-wrap" id="tx-date-picker-wrap">
@@ -758,7 +766,8 @@
               <label class="form-label" for="transactionCategory">Category</label>
               <button type="button" class="text-button inline-add-btn" id="open-new-category-btn">＋ New</button>
             </div>
-            <select class="form-input" id="transactionCategory" required></select>
+            <div class="tx-cat-strip" id="tx-category-strip" role="radiogroup" aria-label="Category"></div>
+            <select class="form-input yd-select-hidden" id="transactionCategory" required></select>
           </div>
         </div>
 
@@ -1631,6 +1640,33 @@
       <div class="recovery-actions">
         <button type="button" class="primary-button" id="recovery-cancel-deletion-btn">Continue &amp; Cancel Deletion</button>
         <button type="button" class="secondary-button" id="recovery-signout-btn">Sign Out (Keep Scheduled)</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Frosted Transaction Detail Sheet -->
+  <div class="modal-backdrop hidden" id="tx-detail-modal" role="presentation" aria-hidden="true">
+    <section class="modal tx-detail-modal" role="dialog" aria-modal="true" aria-labelledby="tx-detail-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div>
+          <span class="tx-detail-badge" id="tx-detail-badge">↗ Expense</span>
+          <h2 class="tx-detail-amount" id="tx-detail-amount">₹0.00</h2>
+        </div>
+        <button type="button" class="icon-button close-button" id="close-tx-detail-modal" aria-label="Close transaction details">×</button>
+      </div>
+      <div class="tx-detail-body">
+        <p class="tx-detail-desc" id="tx-detail-title"></p>
+        <dl class="tx-detail-meta">
+          <div><dt>Account</dt><dd id="tx-detail-account"></dd></div>
+          <div id="tx-detail-cat-row"><dt>Category</dt><dd id="tx-detail-category"></dd></div>
+          <div><dt>Date</dt><dd id="tx-detail-date"></dd></div>
+        </dl>
+      </div>
+      <div class="tx-detail-actions">
+        <button type="button" class="secondary-button" id="tx-detail-edit-btn">Edit</button>
+        <button type="button" class="secondary-button" id="tx-detail-duplicate-btn">Duplicate</button>
+        <button type="button" class="danger-outline-btn" id="tx-detail-delete-btn">Delete</button>
       </div>
     </section>
   </div>

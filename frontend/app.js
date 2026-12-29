@@ -2207,6 +2207,7 @@ function renderTransactionsTable(scopedTxns) {
   const { filtered } = stats;
 
   const tbody = $('transactionRows');
+  const mobileFeed = $('tx-mobile-feed');
   const emptyState = $('emptyState');
   const paginationEl = $('tx-pagination');
   const showMoreBtn = $('tx-show-more-btn');
@@ -2219,6 +2220,7 @@ function renderTransactionsTable(scopedTxns) {
 
   if (filtered.length === 0) {
     tbody.innerHTML = '';
+    if (mobileFeed) mobileFeed.innerHTML = '';
     emptyState.classList.remove('hidden');
     paginationEl?.classList.add('hidden');
     return;
@@ -2234,11 +2236,11 @@ function renderTransactionsTable(scopedTxns) {
       : (tx.accountName || 'Wallet');
 
     return `
-      <tr>
+      <tr data-open-tx="${escapeHtml(String(tx.id))}">
         <td>
           <div class="transaction-name">
             <span class="transaction-icon ${escapeHtml(typeLower)}">${icon}</span>
-            <span>${escapeHtml(tx.description)}${tx.isPending ? ' <em class="muted">(pending)</em>' : ''}</span>
+            <span title="${escapeHtml(tx.description)}">${escapeHtml(tx.description)}${tx.isPending ? ' <em class="muted">(pending)</em>' : ''}</span>
           </div>
         </td>
         <td class="amount-cell ${escapeHtml(typeLower)}">${sign}${formatCurrency(tx.amount)}</td>
@@ -2253,6 +2255,62 @@ function renderTransactionsTable(scopedTxns) {
     `;
   }).join('');
 
+  if (mobileFeed) {
+    const todayIso = getLocalIsoDate(0);
+    const yesterdayIso = getLocalIsoDate(-1);
+    const groups = new Map();
+    for (const tx of visibleRows) {
+      const key = String(tx.date || '').slice(0, 10) || 'unknown';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(tx);
+    }
+
+    const formatGroupHeading = (iso) => {
+      if (iso === todayIso) return 'Today';
+      if (iso === yesterdayIso) return 'Yesterday';
+      return formatDate(iso);
+    };
+
+    mobileFeed.innerHTML = Array.from(groups.entries()).map(([dateKey, items]) => {
+      const net = items.reduce((sum, tx) => {
+        if (tx.type === 'INCOME') return sum + Number(tx.amount || 0);
+        if (tx.type === 'EXPENSE') return sum - Number(tx.amount || 0);
+        return sum;
+      }, 0);
+      const netClass = net > 0 ? 'income' : net < 0 ? 'expense' : '';
+      const netText = net === 0 ? '' : `${net > 0 ? '+' : '-'}${formatCurrency(Math.abs(net))}`;
+
+      const rowsHtml = items.map((tx) => {
+        const typeLower = (tx.type || 'EXPENSE').toLowerCase();
+        const icon = tx.type === 'INCOME' ? '↙' : tx.type === 'TRANSFER' ? '⇄' : '↗';
+        const sign = tx.type === 'INCOME' ? '+' : tx.type === 'TRANSFER' ? '' : '-';
+        const meta = tx.type === 'TRANSFER' && tx.toAccountName
+          ? `${tx.accountName} → ${tx.toAccountName}`
+          : `${tx.accountName || 'Wallet'} · ${tx.category || 'General'}`;
+        return `
+          <button type="button" class="tx-mobile-row" data-open-tx="${escapeHtml(String(tx.id))}">
+            <span class="transaction-icon ${escapeHtml(typeLower)}">${icon}</span>
+            <span class="tx-mobile-row-copy">
+              <span class="tx-mobile-row-title">${escapeHtml(tx.description)}</span>
+              <span class="tx-mobile-row-meta">${escapeHtml(meta)}</span>
+            </span>
+            <span class="tx-mobile-row-amount ${escapeHtml(typeLower)}">${sign}${formatCurrency(tx.amount)}</span>
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div class="tx-day-group">
+          <div class="tx-day-head">
+            <span>${escapeHtml(formatGroupHeading(dateKey))}</span>
+            ${netText ? `<span class="tx-day-net ${netClass}">${netText}</span>` : ''}
+          </div>
+          ${rowsHtml}
+        </div>
+      `;
+    }).join('');
+  }
+
   if (paginationEl && showMoreBtn) {
     const hasMore = filtered.length > visibleRows.length;
     paginationEl.classList.toggle('hidden', !hasMore);
@@ -2262,21 +2320,93 @@ function renderTransactionsTable(scopedTxns) {
   }
 }
 
-// Apple-Cash Numeric Keypad Logic
-function formatKeypadDisplay(raw) {
-  if (!raw || raw === '.') return '₹0';
-  const hasDot = raw.includes('.');
-  const [intPart, decPart = ''] = raw.split('.');
-  const formattedInt = new Intl.NumberFormat('en-IN').format(Number(intPart || 0));
-  return hasDot ? `₹${formattedInt}.${decPart}` : `₹${formattedInt}`;
+// Safe Shunting-Yard Arithmetic Evaluator (no eval / Function)
+function safeEvalArithmetic(expr) {
+  const cleaned = String(expr || '').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').trim();
+  if (!cleaned) return null;
+  const tokens = cleaned.match(/(\d+(?:\.\d+)?|\.\d+|[+\-*/])/g);
+  if (!tokens || tokens.length === 0) return null;
+  // Strip trailing operator
+  while (tokens.length && /^[+\-*/]$/.test(tokens[tokens.length - 1])) {
+    tokens.pop();
+  }
+  if (!tokens.length) return null;
+
+  const prec = { '+': 1, '-': 1, '*': 2, '/': 2 };
+  const values = [];
+  const ops = [];
+  const applyOp = () => {
+    const op = ops.pop();
+    const b = values.pop();
+    const a = values.pop();
+    if (a === undefined || b === undefined) return false;
+    if (op === '+') values.push(a + b);
+    else if (op === '-') values.push(a - b);
+    else if (op === '*') values.push(a * b);
+    else if (op === '/') {
+      if (b === 0) return false;
+      values.push(a / b);
+    }
+    return true;
+  };
+
+  for (const tok of tokens) {
+    if (/^[+\-*/]$/.test(tok)) {
+      while (ops.length && prec[ops[ops.length - 1]] >= prec[tok]) {
+        if (!applyOp()) return null;
+      }
+      ops.push(tok);
+    } else {
+      const n = Number(tok);
+      if (!Number.isFinite(n)) return null;
+      values.push(n);
+    }
+  }
+  while (ops.length) {
+    if (!applyOp()) return null;
+  }
+  if (values.length !== 1 || !Number.isFinite(values[0])) return null;
+  return Math.max(0, Math.round(values[0] * 100) / 100);
+}
+
+function formatExprDisplay(expr) {
+  return String(expr || '')
+    .replace(/\*/g, ' × ')
+    .replace(/\//g, ' ÷ ')
+    .replace(/\+/g, ' + ')
+    .replace(/-/g, ' − ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function setKeypadAmount(raw) {
-  state.keypadValue = raw;
+  const str = String(raw || '');
+  state.keypadValue = str;
+  const hasOp = /[+\-*/]/.test(str);
+  const exprEl = $('tx-amount-expr');
   const display = $('tx-amount-display');
   const input = $('transactionAmount');
-  if (display) display.textContent = formatKeypadDisplay(raw);
-  if (input) input.value = raw;
+
+  if (hasOp) {
+    const preview = safeEvalArithmetic(str);
+    if (exprEl) {
+      exprEl.textContent = formatExprDisplay(str);
+      exprEl.classList.remove('hidden');
+    }
+    if (display) {
+      display.textContent = preview !== null ? formatKeypadDisplay(String(preview)) : '₹0';
+    }
+    if (input) {
+      input.value = preview !== null && preview > 0 ? String(preview) : '';
+    }
+  } else {
+    if (exprEl) {
+      exprEl.textContent = '';
+      exprEl.classList.add('hidden');
+    }
+    if (display) display.textContent = formatKeypadDisplay(str);
+    if (input) input.value = str;
+  }
 }
 
 function toggleKeypad(forceOpen) {
@@ -2290,25 +2420,43 @@ function toggleKeypad(forceOpen) {
 
 function handleKeypadInput(key) {
   triggerHaptic(8);
-  if (key === 'done') {
-    toggleKeypad(false);
+  let next = String(state.keypadValue || '');
+
+  if (key === '=' || key === 'done') {
+    if (/[+\-*/]/.test(next)) {
+      const evaluated = safeEvalArithmetic(next);
+      if (evaluated !== null) {
+        setKeypadAmount(evaluated > 0 ? String(evaluated) : '');
+      }
+    }
+    if (key === 'done') toggleKeypad(false);
     return;
   }
-  let next = state.keypadValue || '';
 
   if (key === 'backspace') {
     next = next.slice(0, -1);
   } else if (key === 'clear') {
     next = '';
+  } else if (/^[+\-*/]$/.test(key)) {
+    if (!next) return;
+    if (/[+\-*/]$/.test(next)) {
+      next = next.slice(0, -1) + key;
+    } else {
+      next = next + key;
+    }
   } else if (key === '.') {
-    if (next.includes('.')) return;
-    next = next === '' ? '0.' : `${next}.`;
+    const parts = next.split(/[+\-*/]/);
+    const lastPart = parts[parts.length - 1] || '';
+    if (lastPart.includes('.')) return;
+    next = lastPart === '' ? `${next}0.` : `${next}.`;
   } else if (/^\d$/.test(key)) {
-    const [, dec = ''] = next.split('.');
-    if (next.includes('.') && dec.length >= 2) return;
-    if (next === '0') {
-      next = key;
-    } else if (next.length < 10) {
+    const parts = next.split(/[+\-*/]/);
+    const lastPart = parts[parts.length - 1] || '';
+    const [, dec = ''] = lastPart.split('.');
+    if (lastPart.includes('.') && dec.length >= 2) return;
+    if (lastPart === '0') {
+      next = next.slice(0, -1) + key;
+    } else if (next.length < 28) {
       next = next + key;
     }
   } else {
@@ -2542,6 +2690,7 @@ function getMergedCategories(type) {
 
 function populateCategorySelect(type, selectValue = null) {
   const select = $('transactionCategory');
+  const strip = $('tx-category-strip');
   if (!select) return;
   const list = getCategoriesForType(type);
   select.innerHTML = list
@@ -2556,6 +2705,61 @@ function populateCategorySelect(type, selectValue = null) {
     if (matchById) select.value = String(matchById.id);
     else if (matchByLabel) select.value = String(matchByLabel.id);
   }
+
+  if (strip) {
+    const activeId = String(select.value || '');
+    strip.innerHTML = list.map((c) => {
+      const isActive = String(c.id) === activeId;
+      const emoji = c.icon ? `<span aria-hidden="true">${escapeHtml(c.icon)}</span>` : '';
+      return `<button type="button" class="tx-cat-chip ${isActive ? 'active' : ''}" data-cat-chip-id="${escapeHtml(c.id)}" role="radio" aria-checked="${isActive}">${emoji}<span>${escapeHtml(c.name)}</span></button>`;
+    }).join('');
+    requestAnimationFrame(() => {
+      strip.querySelector('.tx-cat-chip.active')?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    });
+  }
+}
+
+function renderDescriptionChips() {
+  const wrap = $('tx-desc-chips');
+  if (!wrap) return;
+  const txns = getEffectiveTransactions()
+    .slice()
+    .sort((a, b) => new Date(b.occurred_at || b.date || 0) - new Date(a.occurred_at || a.date || 0));
+
+  const map = new Map();
+  txns.forEach((tx, idx) => {
+    const raw = String(tx.description || '').trim();
+    if (!raw || raw.toLowerCase() === 'transfer') return;
+    const key = raw.toLowerCase();
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, { label: raw, count: 1, firstIdx: idx, categoryId: tx.category_id || null });
+    } else {
+      existing.count += 1;
+    }
+  });
+
+  if (map.size === 0) {
+    wrap.innerHTML = '';
+    wrap.classList.add('hidden');
+    return;
+  }
+
+  const all = Array.from(map.values());
+  // Top 3 most recent unique descriptions first
+  const recent = all.slice().sort((a, b) => a.firstIdx - b.firstIdx).slice(0, 3);
+  const pickedKeys = new Set(recent.map((r) => r.label.toLowerCase()));
+  // Fill remaining up to 6 with most frequently used (tie-broken by recency)
+  const frequent = all
+    .filter((r) => !pickedKeys.has(r.label.toLowerCase()))
+    .sort((a, b) => (b.count - a.count) || (a.firstIdx - b.firstIdx))
+    .slice(0, Math.max(0, 6 - recent.length));
+
+  const suggestions = [...recent, ...frequent];
+  wrap.innerHTML = suggestions
+    .map((s) => `<button type="button" class="tx-desc-chip" data-desc-chip="${escapeHtml(s.label)}" data-desc-cat="${escapeHtml(s.categoryId || '')}">${escapeHtml(s.label)}</button>`)
+    .join('');
+  wrap.classList.remove('hidden');
 }
 
 function renderTxWalletStrip(stripEl, accounts, selectedId) {
@@ -2587,7 +2791,7 @@ function renderTxWalletStrip(stripEl, accounts, selectedId) {
   });
 }
 
-function populateTransactionAccounts(preselectAccountId) {
+function populateTransactionAccounts(preselectAccountId, preselectToAccountId = null) {
   const accounts = getEffectiveAccounts();
   const srcInput = $('tx-account');
   const srcStrip = $('tx-account-strip');
@@ -2599,10 +2803,10 @@ function populateTransactionAccounts(preselectAccountId) {
 
   srcInput.value = selectedId;
   renderTxWalletStrip(srcStrip, accounts, selectedId);
-  populateDestinationAccounts();
+  populateDestinationAccounts(preselectToAccountId);
 }
 
-function populateDestinationAccounts() {
+function populateDestinationAccounts(preselectToAccountId = null) {
   const accounts = getEffectiveAccounts();
   const srcId = String($('tx-account')?.value || '');
   const dstInput = $('tx-to-account');
@@ -2610,7 +2814,7 @@ function populateDestinationAccounts() {
   if (!dstInput || !dstStrip) return;
 
   const others = accounts.filter((a) => String(a.id) !== srcId);
-  const currentDst = String(dstInput.value || '');
+  const currentDst = String(preselectToAccountId || dstInput.value || '');
   const selectedDst = (currentDst && others.some((a) => String(a.id) === currentDst))
     ? currentDst
     : (others[0]?.id ? String(others[0].id) : '');
@@ -2619,7 +2823,7 @@ function populateDestinationAccounts() {
   renderTxWalletStrip(dstStrip, others, selectedDst);
 }
 
-function setTransactionType(type) {
+function setTransactionType(type, categorySelectValue = null) {
   triggerHaptic(8);
   $('transactionType').value = type;
   const form = $('transactionForm');
@@ -2637,7 +2841,7 @@ function setTransactionType(type) {
   $('transactionCategory').required = !isTransfer;
 
   if (!isTransfer) {
-    populateCategorySelect(type);
+    populateCategorySelect(type, categorySelectValue);
   } else {
     populateDestinationAccounts();
   }
@@ -2755,7 +2959,7 @@ function shiftCalendarMonth(delta) {
   renderCalendarPopover();
 }
 
-function openTransactionModal() {
+function openTransactionModal(prefillTx = null, { isDuplicate = false } = {}) {
   const accounts = getEffectiveAccounts();
   if (accounts.length === 0) {
     showToast('Create a wallet first to add transactions.');
@@ -2765,24 +2969,95 @@ function openTransactionModal() {
 
   $('transactionForm').reset();
   $('formError').classList.add('hidden');
-  setTransactionDate(getLocalIsoDate(0));
-  toggleCalendarPopover(false);
-  setKeypadAmount('');
-  toggleKeypad(false);
+  state.editingTxId = prefillTx && !isDuplicate ? String(prefillTx.id) : null;
+  state.txCategoryManuallyPicked = Boolean(prefillTx);
 
-  const defaultAccountId =
-    (state.selectedAccountId !== 'all' ? state.selectedAccountId : null) ||
-    state.lastUsedWalletId ||
-    accounts[0]?.id;
+  const modalTitle = $('modalTitle');
+  if (modalTitle) {
+    modalTitle.textContent = state.editingTxId ? 'Edit transaction' : 'Add transaction';
+  }
+  const submitBtn = $('tx-submit-btn');
+  if (submitBtn) {
+    submitBtn.innerHTML = state.editingTxId ? 'Update transaction <span>→</span>' : 'Save transaction <span>→</span>';
+  }
 
-  populateTransactionAccounts(defaultAccountId);
-  setTransactionType('EXPENSE');
+  if (prefillTx) {
+    const typeUpper = String(prefillTx.type || 'EXPENSE').toUpperCase();
+    const dateIso = isDuplicate ? getLocalIsoDate(0) : (String(prefillTx.occurred_at || prefillTx.date || '').slice(0, 10) || getLocalIsoDate(0));
+    setTransactionDate(dateIso);
+    toggleCalendarPopover(false);
+    setKeypadAmount(String(Number(prefillTx.amount || 0) || ''));
+    toggleKeypad(false);
+    populateTransactionAccounts(prefillTx.wallet_id || accounts[0]?.id, prefillTx.to_wallet_id || null);
+    setTransactionType(typeUpper, prefillTx.category_id || null);
+    if ($('transactionTitle')) {
+      $('transactionTitle').value = prefillTx.description || '';
+    }
+  } else {
+    setTransactionDate(getLocalIsoDate(0));
+    toggleCalendarPopover(false);
+    setKeypadAmount('');
+    toggleKeypad(false);
+
+    const defaultAccountId =
+      (state.selectedAccountId !== 'all' ? state.selectedAccountId : null) ||
+      state.lastUsedWalletId ||
+      accounts[0]?.id;
+
+    populateTransactionAccounts(defaultAccountId);
+    setTransactionType('EXPENSE');
+  }
+
+  renderDescriptionChips();
   openModalElement('modalBackdrop', 'tx-amount-display');
 }
 
 function closeTransactionModal() {
+  state.editingTxId = null;
   toggleCalendarPopover(false);
   closeModalElement('modalBackdrop');
+}
+
+let activeDetailTxId = null;
+
+function openTxDetailModal(txId) {
+  const tx = getEffectiveTransactions().find((t) => String(t.id) === String(txId));
+  if (!tx) return;
+  activeDetailTxId = String(tx.id);
+
+  const typeUpper = String(tx.type || 'EXPENSE').toUpperCase();
+  const typeLower = typeUpper.toLowerCase();
+  const badgeText = typeUpper === 'INCOME' ? '↙ Income' : typeUpper === 'TRANSFER' ? '⇄ Transfer' : '↗ Expense';
+  const sign = typeUpper === 'INCOME' ? '+' : typeUpper === 'TRANSFER' ? '' : '-';
+
+  const badge = $('tx-detail-badge');
+  if (badge) {
+    badge.className = `tx-detail-badge ${typeLower}`;
+    badge.textContent = badgeText;
+  }
+  const amtEl = $('tx-detail-amount');
+  if (amtEl) {
+    amtEl.className = `tx-detail-amount ${typeLower}`;
+    amtEl.textContent = `${sign}${formatCurrency(tx.amount)}`;
+  }
+  const titleEl = $('tx-detail-title');
+  if (titleEl) titleEl.textContent = tx.description || tx.category || typeUpper;
+
+  const accountLabel = typeUpper === 'TRANSFER' && tx.toAccountName
+    ? `${tx.accountName || 'Wallet'} → ${tx.toAccountName}`
+    : (tx.accountName || 'Wallet');
+  const accEl = $('tx-detail-account');
+  if (accEl) accEl.textContent = accountLabel;
+
+  const catRow = $('tx-detail-cat-row');
+  if (catRow) catRow.classList.toggle('hidden', typeUpper === 'TRANSFER');
+  const catEl = $('tx-detail-category');
+  if (catEl) catEl.textContent = tx.category || 'General';
+
+  const dateEl = $('tx-detail-date');
+  if (dateEl) dateEl.textContent = formatDate(tx.date || tx.occurred_at);
+
+  openModalElement('tx-detail-modal');
 }
 
 async function handleTransactionSubmit(event) {
@@ -2797,6 +3072,12 @@ async function handleTransactionSubmit(event) {
     errEl.textContent = 'Please sign in again.';
     errEl.classList.remove('hidden');
     return;
+  }
+
+  // Evaluate any pending calculator expression before submitting
+  if (/[+\-*/]/.test(String(state.keypadValue || ''))) {
+    const evaluated = safeEvalArithmetic(state.keypadValue);
+    if (evaluated !== null) setKeypadAmount(evaluated > 0 ? String(evaluated) : '');
   }
 
   const type = $('transactionType').value;
@@ -2833,8 +3114,10 @@ async function handleTransactionSubmit(event) {
   setButtonBusy(submitBtn, true, '<span class="btn-spinner" aria-hidden="true"></span> Saving...');
 
   try {
+    const isEdit = Boolean(state.editingTxId);
+    const txId = isEdit ? state.editingTxId : newId();
     await saveLocalAndQueue('transactions', {
-      id: newId(),
+      id: txId,
       user_id: userId,
       wallet_id: walletId,
       to_wallet_id: toWalletId,
@@ -2845,6 +3128,7 @@ async function handleTransactionSubmit(event) {
       occurred_at: toOccurredAtIso(date)
     });
 
+    state.editingTxId = null;
     state.lastUsedWalletId = walletId;
     state.visibleTxLimit = 15;
     closeTransactionModal();
@@ -2855,9 +3139,9 @@ async function handleTransactionSubmit(event) {
     });
 
     if (navigator.onLine) {
-      showToast('Transaction saved · syncing...');
+      showToast(isEdit ? 'Transaction updated · syncing...' : 'Transaction saved · syncing...');
     } else {
-      showToast('Saved offline · will sync when online');
+      showToast(isEdit ? 'Updated offline · will sync when online' : 'Saved offline · will sync when online');
     }
   } catch (err) {
     errEl.textContent = err?.message || 'Could not save transaction.';
@@ -4671,10 +4955,13 @@ function syncMobileDockFromScroll() {
 
   const focalY = window.innerHeight * 0.38;
   const txEl = $('transactions');
+  const accountsEl = $('accounts-section-heading');
+  const topbar = document.querySelector('.topbar');
+  const topbarBottom = topbar ? topbar.getBoundingClientRect().bottom : 64;
 
   if (txEl && txEl.getBoundingClientRect().top <= focalY) {
     updateMobileDockActive('history');
-  } else if (isAtAccountsHeading()) {
+  } else if (accountsEl && accountsEl.getBoundingClientRect().top <= topbarBottom + 160) {
     updateMobileDockActive('wallets');
   } else {
     updateMobileDockActive('overview');
@@ -6582,8 +6869,62 @@ function bindEvents() {
 
   $('transactionRows').addEventListener('click', (e) => {
     const delBtn = e.target.closest('[data-delete-tx]');
-    if (!delBtn) return;
-    openDeleteTxModal(delBtn.dataset.deleteTx);
+    if (delBtn) {
+      e.stopPropagation();
+      openDeleteTxModal(delBtn.dataset.deleteTx);
+      return;
+    }
+    const row = e.target.closest('tr[data-open-tx]');
+    if (row) openTxDetailModal(row.dataset.openTx);
+  });
+
+  $('tx-mobile-feed')?.addEventListener('click', (e) => {
+    const row = e.target.closest('.tx-mobile-row[data-open-tx]');
+    if (row) openTxDetailModal(row.dataset.openTx);
+  });
+
+  $('close-tx-detail-modal')?.addEventListener('click', () => closeModalElement('tx-detail-modal'));
+  $('tx-detail-edit-btn')?.addEventListener('click', () => {
+    const tx = getEffectiveTransactions().find((t) => String(t.id) === String(activeDetailTxId));
+    closeModalElement('tx-detail-modal');
+    if (tx) openTransactionModal(tx, { isDuplicate: false });
+  });
+  $('tx-detail-duplicate-btn')?.addEventListener('click', () => {
+    const tx = getEffectiveTransactions().find((t) => String(t.id) === String(activeDetailTxId));
+    closeModalElement('tx-detail-modal');
+    if (tx) openTransactionModal(tx, { isDuplicate: true });
+  });
+  $('tx-detail-delete-btn')?.addEventListener('click', () => {
+    const id = activeDetailTxId;
+    closeModalElement('tx-detail-modal');
+    if (id) openDeleteTxModal(id);
+  });
+
+  $('tx-category-strip')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('.tx-cat-chip[data-cat-chip-id]');
+    if (!chip) return;
+    triggerHaptic(6);
+    const id = chip.dataset.catChipId;
+    state.txCategoryManuallyPicked = true;
+    const select = $('transactionCategory');
+    if (select) select.value = id;
+    $('tx-category-strip')?.querySelectorAll('.tx-cat-chip').forEach((el) => {
+      const active = el.dataset.catChipId === id;
+      el.classList.toggle('active', active);
+      el.setAttribute('aria-checked', String(active));
+    });
+  });
+
+  $('tx-desc-chips')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('.tx-desc-chip[data-desc-chip]');
+    if (!chip) return;
+    triggerHaptic(6);
+    const desc = chip.dataset.descChip || '';
+    const catId = chip.dataset.descCat || '';
+    if ($('transactionTitle')) $('transactionTitle').value = desc;
+    if (catId && !state.txCategoryManuallyPicked && $('transactionType')?.value !== 'TRANSFER') {
+      populateCategorySelect($('transactionType')?.value || 'EXPENSE', catId);
+    }
   });
 
   $('mob-nav-add-btn')?.addEventListener('click', () => {
@@ -6895,7 +7236,7 @@ function enhanceCustomSelect(selectEl) {
 }
 
 function initAllCustomSelects() {
-  ['typeFilter', 'transactionCategory', 'wallet-type', 'category-type'].forEach((id) => {
+  ['typeFilter', 'wallet-type', 'category-type'].forEach((id) => {
     const el = $(id);
     if (el && el.tagName === 'SELECT') enhanceCustomSelect(el);
   });
@@ -7259,6 +7600,7 @@ init();
 
 function initMobileSheetSwipeToClose() {
   const modalIds = [
+    'tx-detail-modal',
     'update-modal',
     'backup-modal',
     'settle-debt-modal',

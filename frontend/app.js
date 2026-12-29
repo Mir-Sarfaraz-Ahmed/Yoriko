@@ -2387,6 +2387,17 @@ function formatKeypadDisplay(raw) {
   return hasDot ? `₹${formattedInt}.${decPart}` : `₹${formattedInt}`;
 }
 
+function updateTxSubmitButtonLabel() {
+  const submitBtn = $('tx-submit-btn');
+  if (!submitBtn || state.isSavingTransaction) return;
+  const type = String($('transactionType')?.value || 'EXPENSE').toUpperCase();
+  const verb = state.editingTxId ? 'Update' : 'Save';
+  const typeLabel = type === 'INCOME' ? 'Income' : type === 'TRANSFER' ? 'Transfer' : 'Expense';
+  const amt = Number($('transactionAmount')?.value || 0);
+  const amtPart = Number.isFinite(amt) && amt > 0 ? ` ${formatKeypadDisplay(String(amt))}` : '';
+  submitBtn.innerHTML = `${verb} ${typeLabel}${amtPart} <span>→</span>`;
+}
+
 function setKeypadAmount(raw) {
   const str = String(raw || '');
   state.keypadValue = str;
@@ -2415,6 +2426,7 @@ function setKeypadAmount(raw) {
     if (display) display.textContent = formatKeypadDisplay(str);
     if (input) input.value = str;
   }
+  updateTxSubmitButtonLabel();
 }
 
 function toggleKeypad(forceOpen) {
@@ -2853,6 +2865,7 @@ function setTransactionType(type, categorySelectValue = null) {
   } else {
     populateDestinationAccounts();
   }
+  updateTxSubmitButtonLabel();
 }
 
 // Custom Date Chips & Dark-Mode Calendar Popover
@@ -2989,13 +3002,16 @@ function openTransactionModal(prefillTx = null, { isDuplicate = false } = {}) {
     submitBtn.innerHTML = state.editingTxId ? 'Update transaction <span>→</span>' : 'Save transaction <span>→</span>';
   }
 
+  const editingPill = $('tx-editing-pill');
+  if (editingPill) editingPill.classList.toggle('hidden', !state.editingTxId);
+
   if (prefillTx) {
     const typeUpper = String(prefillTx.type || 'EXPENSE').toUpperCase();
     const dateIso = isDuplicate ? getLocalIsoDate(0) : (String(prefillTx.occurred_at || prefillTx.date || '').slice(0, 10) || getLocalIsoDate(0));
     setTransactionDate(dateIso);
     toggleCalendarPopover(false);
     setKeypadAmount(String(Number(prefillTx.amount || 0) || ''));
-    toggleKeypad(false);
+    toggleKeypad(true);
     populateTransactionAccounts(prefillTx.wallet_id || accounts[0]?.id, prefillTx.to_wallet_id || null);
     setTransactionType(typeUpper, prefillTx.category_id || null);
     if ($('transactionTitle')) {
@@ -3005,7 +3021,7 @@ function openTransactionModal(prefillTx = null, { isDuplicate = false } = {}) {
     setTransactionDate(getLocalIsoDate(0));
     toggleCalendarPopover(false);
     setKeypadAmount('');
-    toggleKeypad(false);
+    toggleKeypad(true);
 
     const defaultAccountId =
       (state.selectedAccountId !== 'all' ? state.selectedAccountId : null) ||
@@ -3016,6 +3032,7 @@ function openTransactionModal(prefillTx = null, { isDuplicate = false } = {}) {
     setTransactionType('EXPENSE');
   }
 
+  updateTxSubmitButtonLabel();
   renderDescriptionChips();
   openModalElement('modalBackdrop', 'tx-amount-display');
 }
@@ -6932,6 +6949,43 @@ function bindEvents() {
     if ($('transactionTitle')) $('transactionTitle').value = desc;
     if (catId && !state.txCategoryManuallyPicked && $('transactionType')?.value !== 'TRANSFER') {
       populateCategorySelect($('transactionType')?.value || 'EXPENSE', catId);
+    }
+  });
+
+  // Mobile soft-keyboard ergonomics: collapse numpad while typing Description on <= 768px
+  $('transactionTitle')?.addEventListener('focus', () => {
+    if (window.innerWidth <= 768) toggleKeypad(false);
+  });
+  $('transactionTitle')?.addEventListener('blur', () => {
+    if (window.innerWidth <= 768 && !$('modalBackdrop')?.classList.contains('hidden')) {
+      toggleKeypad(true);
+    }
+  });
+
+  // Desktop keyboard support for Draft B inline calculator numpad
+  document.addEventListener('keydown', (e) => {
+    const backdrop = $('modalBackdrop');
+    if (!backdrop || backdrop.classList.contains('hidden')) return;
+    // Let other modals layered above (e.g. category-modal) own keyboard events
+    const openTop = getOpenModalBackdrop();
+    if (openTop && openTop.id !== 'modalBackdrop') return;
+
+    const target = e.target;
+    const isTypingField = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+    if (isTypingField) return;
+
+    if (/^[0-9.]$/.test(e.key) || ['+', '-', '*', '/'].includes(e.key)) {
+      e.preventDefault();
+      handleKeypadInput(e.key);
+    } else if (e.key === 'Backspace') {
+      e.preventDefault();
+      handleKeypadInput('backspace');
+    } else if (e.key === '=') {
+      e.preventDefault();
+      handleKeypadInput('=');
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      $('transactionForm')?.requestSubmit?.();
     }
   });
 

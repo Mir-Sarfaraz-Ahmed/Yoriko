@@ -9306,6 +9306,280 @@ html.native-android #category-list::-webkit-scrollbar {
   font-weight: 600;
 }
 
+/* === Draft B Rebuilt Add / Edit Transaction Modal (Strict Containment) === */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.tx-draftb-modal {
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: 14px 16px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
+  backdrop-filter: blur(26px) saturate(160%);
+  -webkit-backdrop-filter: blur(26px) saturate(160%);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+}
+
+:root[data-theme="light"] .tx-draftb-modal {
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+}
+
+@media (max-width: 768px) {
+  .tx-draftb-modal {
+    width: 100%;
+    max-height: 92dvh;
+    padding: 10px 14px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 26px 26px 0 0;
+  }
+}
+
+.tx-draftb-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.tx-draftb-section {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.tx-draftb-label {
+  display: block;
+  margin: 0 0 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.03em;
+}
+
+.tx-draftb-topbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.tx-draftb-type-toggle {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.tx-draftb-type-toggle .type-option {
+  font-size: 12.5px;
+  padding: 7px 6px;
+  white-space: nowrap;
+}
+
+.tx-editing-pill {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+}
+
+.tx-draftb-close {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+
+.tx-draftb-amount-stage {
+  padding: 4px 0 2px;
+  min-width: 0;
+}
+
+.tx-draftb-amount-stage .tx-amount-display {
+  font-size: 40px;
+  line-height: 1.08;
+  padding: 2px 10px;
+}
+
+.tx-draftb-form[data-tx-mode="EXPENSE"] .tx-amount-display {
+  color: var(--red, #ff453a);
+}
+
+.tx-draftb-form[data-tx-mode="INCOME"] .tx-amount-display {
+  color: var(--green, #30d158);
+}
+
+.tx-draftb-form[data-tx-mode="TRANSFER"] .tx-amount-display {
+  color: #38bdf8;
+}
+
+.tx-draftb-form .tx-wallet-strip {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.tx-draftb-form .tx-wallet-strip::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.tx-draftb-date-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.tx-draftb-date-chips .date-chip {
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+.tx-draftb-cat-section {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.tx-cat-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.tx-cat-row .tx-cat-strip {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 2px 0;
+}
+
+.tx-cat-new-btn {
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px dashed var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tx-draftb-desc-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 38px;
+  font-size: 14px;
+  padding: 0 12px;
+}
+
+.tx-draftb-keypad {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  margin: 2px 0 0;
+  box-sizing: border-box;
+}
+
+.tx-draftb-keypad .keypad-key {
+  height: 44px;
+  font-size: 18px;
+  border-radius: 12px;
+}
+
+.tx-draftb-keypad .keypad-op {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  font-weight: 700;
+}
+
+.tx-draftb-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+.tx-draftb-cancel {
+  flex-shrink: 0;
+  height: 44px;
+  padding: 0 16px;
+}
+
+.tx-draftb-save {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  justify-content: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tx-draftb-form[data-tx-mode="EXPENSE"] .tx-draftb-save {
+  background: var(--red, #ff453a);
+  color: #ffffff;
+}
+
+.tx-draftb-form[data-tx-mode="INCOME"] .tx-draftb-save {
+  background: var(--green, #30d158);
+  color: #09130c;
+}
+
+.tx-draftb-form[data-tx-mode="TRANSFER"] .tx-draftb-save {
+  background: #38bdf8;
+  color: #08121a;
+}
+
 :root[data-theme="light"] .tour-card {
   background: var(--modal-bg);
   box-shadow: var(--specular), 0 18px 42px rgba(15, 23, 42, 0.18);

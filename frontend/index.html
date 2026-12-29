@@ -679,102 +679,106 @@
     </nav>
   </div>
 
-  <!-- Add Transaction Bottom Sheet / Modal -->
+  <!-- Add / Edit Transaction Bottom Sheet / Modal (Draft B) -->
   <div class="modal-backdrop hidden" id="modalBackdrop" role="presentation">
-    <section class="modal" id="transaction-modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <section class="modal tx-draftb-modal" id="transaction-modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <div class="sheet-handle" aria-hidden="true"></div>
-      <div class="modal-heading">
-        <div><p class="eyebrow">NEW RECORD</p><h2 id="modalTitle">Add transaction</h2></div>
-        <button class="icon-button close-button" id="closeModal" aria-label="Close">×</button>
-      </div>
-      <form id="transactionForm" data-tx-mode="EXPENSE">
-        <div class="type-toggle three-way" role="group" aria-label="Transaction type">
-          <button type="button" class="type-option active" data-type="EXPENSE">↗ Expense</button>
-          <button type="button" class="type-option" data-type="INCOME">↙ Income</button>
-          <button type="button" class="type-option" data-type="TRANSFER">⇄ Transfer</button>
+      <h2 id="modalTitle" class="sr-only">Add transaction</h2>
+
+      <form id="transactionForm" class="tx-draftb-form" data-tx-mode="EXPENSE">
+        <!-- 1. Compact Top Bar -->
+        <div class="tx-draftb-topbar">
+          <div class="type-toggle three-way tx-draftb-type-toggle" role="group" aria-label="Transaction type">
+            <button type="button" class="type-option active" data-type="EXPENSE">↗ Expense</button>
+            <button type="button" class="type-option" data-type="INCOME">↙ Income</button>
+            <button type="button" class="type-option" data-type="TRANSFER">⇄ Transfer</button>
+          </div>
+          <span class="tx-editing-pill hidden" id="tx-editing-pill">Editing</span>
+          <button type="button" class="icon-button close-button tx-draftb-close" id="closeModal" aria-label="Close">×</button>
         </div>
         <input type="hidden" id="transactionType" value="EXPENSE">
 
-        <!-- Apple-Cash Amount Display (tap to toggle keypad) -->
-        <div class="tx-amount-stage">
+        <!-- 2. Hero Expression + Live Amount Display -->
+        <div class="tx-amount-stage tx-draftb-amount-stage">
           <div class="tx-amount-expr hidden" id="tx-amount-expr" aria-live="polite"></div>
-          <button type="button" class="tx-amount-display" id="tx-amount-display" aria-label="Tap to toggle amount keypad">₹0</button>
-          <span class="tx-amount-hint" id="tx-amount-hint">Tap amount to open keypad</span>
+          <button type="button" class="tx-amount-display" id="tx-amount-display" aria-label="Amount display">₹0</button>
           <input class="form-input tx-amount-input hidden" id="transactionAmount" type="number" min="0.01" step="0.01" placeholder="0.00" required aria-label="Amount in rupees">
         </div>
 
-        <!-- Interactive Calculator Tactile Squircle Keypad (hidden by default until tapped) -->
-        <div class="tx-keypad tx-calc-keypad hidden" id="tx-keypad" role="group" aria-label="Amount keypad">
-          <button type="button" class="keypad-key" data-key="1">1</button>
-          <button type="button" class="keypad-key" data-key="2">2</button>
-          <button type="button" class="keypad-key" data-key="3">3</button>
-          <button type="button" class="keypad-key keypad-op" data-key="+" aria-label="Add">+</button>
-          <button type="button" class="keypad-key" data-key="4">4</button>
-          <button type="button" class="keypad-key" data-key="5">5</button>
-          <button type="button" class="keypad-key" data-key="6">6</button>
-          <button type="button" class="keypad-key keypad-op" data-key="-" aria-label="Subtract">−</button>
-          <button type="button" class="keypad-key" data-key="7">7</button>
-          <button type="button" class="keypad-key" data-key="8">8</button>
-          <button type="button" class="keypad-key" data-key="9">9</button>
-          <button type="button" class="keypad-key keypad-op" data-key="*" aria-label="Multiply">×</button>
-          <button type="button" class="keypad-key" data-key=".">.</button>
-          <button type="button" class="keypad-key" data-key="0">0</button>
-          <button type="button" class="keypad-key keypad-backspace" data-key="backspace" aria-label="Backspace">⌫</button>
-          <button type="button" class="keypad-key keypad-op" data-key="/" aria-label="Divide">÷</button>
-          <button type="button" class="keypad-key keypad-eq" data-key="=" aria-label="Equals">=</button>
-          <button type="button" class="keypad-key keypad-done" data-key="done">Done</button>
-        </div>
-
-        <div class="tx-wallet-picker-group">
-          <label class="form-label" id="tx-account-label">Account</label>
+        <!-- 3. Scrollable Miniature Account Preview Cards -->
+        <div class="tx-wallet-picker-group tx-draftb-section">
+          <label class="form-label tx-draftb-label" id="tx-account-label">Account</label>
           <input type="hidden" id="tx-account" value="">
           <div class="tx-wallet-strip" id="tx-account-strip" role="radiogroup" aria-labelledby="tx-account-label"></div>
         </div>
-        <div class="tx-wallet-picker-group hidden" id="tx-to-account-group">
-          <label class="form-label" id="tx-to-account-label">To Account</label>
+        <div class="tx-wallet-picker-group tx-draftb-section hidden" id="tx-to-account-group">
+          <label class="form-label tx-draftb-label" id="tx-to-account-label">To</label>
           <input type="hidden" id="tx-to-account" value="">
           <div class="tx-wallet-strip" id="tx-to-account-strip" role="radiogroup" aria-labelledby="tx-to-account-label"></div>
         </div>
 
-        <label class="form-label" for="transactionTitle">Description</label>
-        <input class="form-input" id="transactionTitle" type="text" placeholder="Description" maxlength="60">
-        <div class="tx-desc-chips hidden" id="tx-desc-chips" aria-label="Suggested descriptions"></div>
-
-        <div class="form-row">
-          <div class="date-picker-wrap" id="tx-date-picker-wrap">
-            <label class="form-label">Date</label>
-            <input type="hidden" id="transactionDate" value="">
-            <div class="date-chips" role="group" aria-label="Transaction date">
-              <button type="button" class="date-chip" data-date-chip="yesterday">Yesterday</button>
-              <button type="button" class="date-chip active" data-date-chip="today">Today</button>
-              <button type="button" class="date-chip date-chip-custom" id="tx-date-custom-btn" data-date-chip="custom" aria-expanded="false" aria-controls="tx-calendar-popover">Custom</button>
-            </div>
-            <div class="calendar-popover hidden" id="tx-calendar-popover" role="dialog" aria-label="Select transaction date">
-              <div class="calendar-header">
-                <button type="button" class="calendar-nav-btn" id="cal-prev-month" aria-label="Previous month">‹</button>
-                <strong class="calendar-month-label" id="cal-month-label">December 2026</strong>
-                <button type="button" class="calendar-nav-btn" id="cal-next-month" aria-label="Next month">›</button>
-              </div>
-              <div class="calendar-weekdays" aria-hidden="true">
-                <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
-              </div>
-              <div class="calendar-days" id="cal-days"></div>
-            </div>
+        <!-- 4. Dedicated Compact Date Strip -->
+        <div class="date-picker-wrap tx-draftb-section" id="tx-date-picker-wrap">
+          <input type="hidden" id="transactionDate" value="">
+          <div class="date-chips tx-draftb-date-chips" role="group" aria-label="Transaction date">
+            <button type="button" class="date-chip" data-date-chip="yesterday">Yesterday</button>
+            <button type="button" class="date-chip active" data-date-chip="today">Today</button>
+            <button type="button" class="date-chip date-chip-custom" id="tx-date-custom-btn" data-date-chip="custom" aria-expanded="false" aria-controls="tx-calendar-popover">Custom</button>
           </div>
-          <div id="tx-category-group">
-            <div class="label-with-action">
-              <label class="form-label" for="transactionCategory">Category</label>
-              <button type="button" class="text-button inline-add-btn" id="open-new-category-btn">＋ New</button>
+          <div class="calendar-popover hidden" id="tx-calendar-popover" role="dialog" aria-label="Select transaction date">
+            <div class="calendar-header">
+              <button type="button" class="calendar-nav-btn" id="cal-prev-month" aria-label="Previous month">‹</button>
+              <strong class="calendar-month-label" id="cal-month-label">December 2026</strong>
+              <button type="button" class="calendar-nav-btn" id="cal-next-month" aria-label="Next month">›</button>
             </div>
-            <div class="tx-cat-strip" id="tx-category-strip" role="radiogroup" aria-label="Category"></div>
-            <select class="form-input yd-select-hidden" id="transactionCategory" required></select>
+            <div class="calendar-weekdays" aria-hidden="true">
+              <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+            </div>
+            <div class="calendar-days" id="cal-days"></div>
           </div>
         </div>
 
+        <!-- 5. Dedicated Bounded Horizontal Category Slide Bar + Pinned + New -->
+        <div class="tx-draftb-section tx-draftb-cat-section" id="tx-category-group">
+          <div class="tx-cat-row">
+            <div class="tx-cat-strip" id="tx-category-strip" role="radiogroup" aria-label="Category"></div>
+            <button type="button" class="tx-cat-new-btn" id="open-new-category-btn">＋ New</button>
+          </div>
+          <select class="form-input yd-select-hidden" id="transactionCategory" required></select>
+        </div>
+
+        <!-- 6. Description Input + Dynamic Personalized Suggestion Chips -->
+        <div class="tx-draftb-section">
+          <input class="form-input tx-draftb-desc-input" id="transactionTitle" type="text" placeholder="Description" maxlength="60" aria-label="Description">
+          <div class="tx-desc-chips hidden" id="tx-desc-chips" aria-label="Suggested descriptions"></div>
+        </div>
+
+        <!-- 7. Always-Visible 4x4 Inline Calculator Numpad -->
+        <div class="tx-keypad tx-draftb-keypad" id="tx-keypad" role="group" aria-label="Amount calculator keypad">
+          <button type="button" class="keypad-key" data-key="7">7</button>
+          <button type="button" class="keypad-key" data-key="8">8</button>
+          <button type="button" class="keypad-key" data-key="9">9</button>
+          <button type="button" class="keypad-key keypad-op" data-key="/" aria-label="Divide">÷</button>
+          <button type="button" class="keypad-key" data-key="4">4</button>
+          <button type="button" class="keypad-key" data-key="5">5</button>
+          <button type="button" class="keypad-key" data-key="6">6</button>
+          <button type="button" class="keypad-key keypad-op" data-key="*" aria-label="Multiply">×</button>
+          <button type="button" class="keypad-key" data-key="1">1</button>
+          <button type="button" class="keypad-key" data-key="2">2</button>
+          <button type="button" class="keypad-key" data-key="3">3</button>
+          <button type="button" class="keypad-key keypad-op" data-key="-" aria-label="Subtract">−</button>
+          <button type="button" class="keypad-key" data-key=".">.</button>
+          <button type="button" class="keypad-key" data-key="0">0</button>
+          <button type="button" class="keypad-key keypad-backspace" data-key="backspace" aria-label="Backspace">⌫</button>
+          <button type="button" class="keypad-key keypad-op" data-key="+" aria-label="Add">+</button>
+        </div>
+
         <p class="form-error hidden" id="formError" role="alert"></p>
-        <div class="modal-actions">
-          <button type="button" class="secondary-button" id="cancelModal">Cancel</button>
-          <button type="submit" class="primary-button tx-submit-btn" id="tx-submit-btn">Save transaction <span>→</span></button>
+
+        <!-- 8. Clean Bottom Action Bar -->
+        <div class="tx-draftb-actions">
+          <button type="button" class="secondary-button tx-draftb-cancel" id="cancelModal">Cancel</button>
+          <button type="submit" class="primary-button tx-submit-btn tx-draftb-save" id="tx-submit-btn">Save Expense →</button>
         </div>
       </form>
     </section>

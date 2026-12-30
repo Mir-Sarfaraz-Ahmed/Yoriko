@@ -20,41 +20,6 @@ export const PRESET_AVATARS = [
     </svg>`
   },
   {
-    id: 'preset:yoriichi',
-    label: 'Sun Breather',
-    svg: `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <defs>
-        <radialGradient id="yorBg" cx="50%" cy="42%" r="60%">
-          <stop offset="0%" stop-color="#3B0D11"/>
-          <stop offset="100%" stop-color="#0E090B"/>
-        </radialGradient>
-      </defs>
-      <rect width="64" height="64" rx="32" fill="url(#yorBg)"/>
-      <circle cx="32" cy="27" r="15" fill="#D92B2B" opacity="0.95"/>
-      <g stroke="#FDE68A" stroke-width="1.2" stroke-linecap="round" opacity="0.55">
-        <line x1="32" y1="7" x2="32" y2="11"/>
-        <line x1="15" y1="16" x2="18.5" y2="18.5"/>
-        <line x1="49" y1="16" x2="45.5" y2="18.5"/>
-      </g>
-      <path d="M12 48 Q26 30 46 28 Q35 37 22 46 Z" fill="#F97316" opacity="0.6"/>
-      <path d="M10 53 Q27 36 52 33 Q38 44 20 55 Z" fill="#EF4444" opacity="0.85"/>
-      <path d="M27 28 C27 22 37 22 37 28 L35 33 L39 42 L43 58 L21 58 L25 42 L29 33 Z" fill="#0B090C"/>
-      <path d="M25 27 L39 27 L37 29 L27 29 Z" fill="#0B090C"/>
-      <path d="M22 46 Q32 41 42 46" stroke="#F5F5F7" stroke-width="1.4" fill="none" opacity="0.5"/>
-    </svg>`
-  },
-  {
-    id: 'preset:origami',
-    label: 'Origami Fold',
-    svg: `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect width="64" height="64" rx="32" fill="#1B1626"/>
-      <polygon points="32,12 52,46 32,38" fill="#A78BFA"/>
-      <polygon points="32,12 12,46 32,38" fill="#7C3AED"/>
-      <polygon points="12,46 32,38 32,52" fill="#5B21B6"/>
-      <polygon points="52,46 32,38 32,52" fill="#C4B5FD" opacity="0.85"/>
-    </svg>`
-  },
-  {
     id: 'preset:lunar',
     label: 'Lunar Ring',
     svg: `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -62,19 +27,6 @@ export const PRESET_AVATARS = [
       <circle cx="32" cy="32" r="18" stroke="#F5F5F7" stroke-width="2.5" fill="none" opacity="0.85"/>
       <path d="M36 19 A14 14 0 1 1 22 42 A11 11 0 1 0 36 19 Z" fill="#F5F5F7"/>
       <circle cx="45" cy="21" r="2.6" fill="#D92B2B"/>
-    </svg>`
-  },
-  {
-    id: 'preset:blade',
-    label: 'Katana',
-    svg: `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect width="64" height="64" rx="32" fill="#0F1117"/>
-      <path d="M12 46 Q30 14 54 16 Q36 28 18 50 Z" fill="#D92B2B" opacity="0.82"/>
-      <path d="M16 50 L25 41 L28 44 L19 53 Z" fill="#1C1917"/>
-      <path d="M18 48 L20 50 M21 45 L23 47 M24 42 L26 44" stroke="#E5E7EB" stroke-width="1.2" opacity="0.7"/>
-      <ellipse cx="27" cy="42" rx="4.6" ry="2.2" transform="rotate(-45 27 42)" fill="#F59E0B" stroke="#78350F" stroke-width="0.9"/>
-      <path d="M28.5 40.5 L50 15 L52 17 L30.5 42.5 Z" fill="#E5E7EB"/>
-      <path d="M29.8 41.2 L51 16 L51.8 16.8 L30.5 42.4 Z" fill="#9CA3AF" opacity="0.65"/>
     </svg>`
   },
   {
@@ -91,33 +43,26 @@ export const PRESET_AVATARS = [
       <rect x="30" y="28" width="4" height="5.5" fill="#111114"/>
       <rect x="8" y="51" width="48" height="13" fill="#090B12" opacity="0.9"/>
     </svg>`
-  },
-  {
-    id: 'preset:kitsune',
-    label: 'Kitsune Mask',
-    svg: `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect width="64" height="64" rx="32" fill="#121216"/>
-      <path d="M19 28 L16 11 L28 21 Z" fill="#F5F5F7"/>
-      <path d="M45 28 L48 11 L36 21 Z" fill="#F5F5F7"/>
-      <path d="M20 24 L18.5 14.5 L25.5 21 Z" fill="#D92B2B"/>
-      <path d="M44 24 L45.5 14.5 L38.5 21 Z" fill="#D92B2B"/>
-      <path d="M17 29 Q17 19 32 19 Q47 19 47 29 L43 42 Q38 51 32 54 Q26 51 21 42 Z" fill="#F5F5F7"/>
-      <path d="M28 24 L32 29 L36 24 L32 26 Z" fill="#D92B2B"/>
-      <path d="M21 33 Q25 30 29 34 Q25 35 21 33 Z" fill="#111114"/>
-      <path d="M43 33 Q39 30 35 34 Q39 35 43 33 Z" fill="#111114"/>
-      <path d="M20 38 Q25 38 28 42 Q23 41 20 38 Z" fill="#D92B2B"/>
-      <path d="M44 38 Q39 38 36 42 Q41 41 44 38 Z" fill="#D92B2B"/>
-      <path d="M30 43 L32 45 L34 43 Z" fill="#111114"/>
-    </svg>`
   }
 ];
 
+const FALLBACK_PRESET_ID = 'preset:sun';
 const PRESET_MAP = new Map(PRESET_AVATARS.map((p) => [p.id, p]));
 const LEGACY_PRESET_MAP = {
-  'preset:wave': 'preset:yoriichi',
-  'preset:leaf': 'preset:blade',
+  // Removed slots (3, 4, 6, 8) and legacy IDs safely fall back to Slot 1
+  'preset:yoriichi': FALLBACK_PRESET_ID,
+  'preset:origami': FALLBACK_PRESET_ID,
+  'preset:blade': FALLBACK_PRESET_ID,
+  'preset:kitsune': FALLBACK_PRESET_ID,
+  'preset:wave': FALLBACK_PRESET_ID,
+  'preset:leaf': FALLBACK_PRESET_ID,
   'preset:horizon': 'preset:torii',
-  'preset:crest': 'preset:kitsune'
+  'preset:crest': FALLBACK_PRESET_ID,
+  yoriichi: FALLBACK_PRESET_ID,
+  origami: FALLBACK_PRESET_ID,
+  blade: FALLBACK_PRESET_ID,
+  katana: FALLBACK_PRESET_ID,
+  kitsune: FALLBACK_PRESET_ID
 };
 
 export function isValidImageAvatar(val) {
@@ -130,7 +75,13 @@ export function isValidImageAvatar(val) {
 export function getPresetAvatar(id) {
   if (typeof id !== 'string') return null;
   const clean = id.trim();
-  return PRESET_MAP.get(clean) || PRESET_MAP.get(LEGACY_PRESET_MAP[clean]) || null;
+  if (!clean) return null;
+  return (
+    PRESET_MAP.get(clean) ||
+    PRESET_MAP.get(LEGACY_PRESET_MAP[clean]) ||
+    (clean.startsWith('preset:') ? PRESET_MAP.get(FALLBACK_PRESET_ID) : null) ||
+    null
+  );
 }
 
 export function renderUserAvatar(el, { avatar = '', name = 'U' } = {}) {

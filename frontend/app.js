@@ -4902,6 +4902,26 @@ let categoryColorPicker = null;
 const activeColorPickers = [];
 let colorPickerUid = 0;
 
+function getActiveCustomColorPicker() {
+  return activeColorPickers.find((p) => p && typeof p.isOpen === 'function' && p.isOpen()) || null;
+}
+
+function isAnyCustomColorPopoverOpen() {
+  return Boolean(getActiveCustomColorPicker());
+}
+
+function closeActiveCustomColorPopover({ focusTrigger = false } = {}) {
+  let closed = false;
+  for (const picker of activeColorPickers) {
+    if (picker && typeof picker.isOpen === 'function' && picker.isOpen()) {
+      picker.closePopover();
+      if (focusTrigger) picker.triggerBtn?.focus();
+      closed = true;
+    }
+  }
+  return closed;
+}
+
 function normalizeHexColor(raw) {
   let val = (raw || '').trim();
   if (!val) return null;
@@ -5174,8 +5194,23 @@ function initColorPicker(containerEl, options = {}) {
     }
   });
 
+  // Isolate touch & pointer gestures inside Custom Color popover so sliders never drag/dismiss parent sheets
+  if (popover) {
+    const stopGesture = (ev) => ev.stopPropagation();
+    ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach((evt) => {
+      popover.addEventListener(evt, stopGesture, { passive: true });
+    });
+    [hueEl, satEl, lightEl].forEach((slider) => {
+      if (!slider) return;
+      ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'pointermove', 'pointerup'].forEach((evt) => {
+        slider.addEventListener(evt, stopGesture, { passive: true });
+      });
+    });
+  }
+
   const instance = {
     containerEl,
+    popoverEl: popover,
     triggerBtn,
     setColor(hex, silent = false) {
       const safe = sanitizeColor(hex, '#D92B2B').toUpperCase();
@@ -6998,12 +7033,19 @@ function bindEvents() {
       if (val) selectCategoryEmoji(val);
     }
   });
+  // Global capture-phase tap/click outside closes ONLY an open Custom Color popover
   document.addEventListener('click', (e) => {
-    for (const picker of activeColorPickers) {
-      if (picker.isOpen() && !picker.containerEl.contains(e.target)) {
-        picker.closePopover();
-      }
+    const openPicker = getActiveCustomColorPicker();
+    if (!openPicker) return;
+    if (openPicker.popoverEl?.contains(e.target) || openPicker.triggerBtn?.contains(e.target)) {
+      return;
     }
+    e.preventDefault();
+    e.stopPropagation();
+    closeActiveCustomColorPopover();
+  }, true);
+
+  document.addEventListener('click', (e) => {
     const popover = $('category-emoji-popover');
     if (popover && !popover.classList.contains('hidden') && !e.target.closest('#emoji-picker-wrap')) {
       toggleEmojiPopover(false);
@@ -7493,13 +7535,9 @@ function bindEvents() {
   document.addEventListener('keydown', (e) => {
     const openBackdrop = getOpenModalBackdrop();
     if (e.key === 'Escape') {
-      for (const picker of activeColorPickers) {
-        if (picker.isOpen()) {
-          e.preventDefault();
-          picker.closePopover();
-          picker.triggerBtn?.focus();
-          return;
-        }
+      if (closeActiveCustomColorPopover({ focusTrigger: true })) {
+        e.preventDefault();
+        return;
       }
       const debtCalPopover = $('debt-calendar-popover');
       if (debtCalPopover && !debtCalPopover.classList.contains('hidden')) {
@@ -8323,6 +8361,29 @@ async function init() {
     },
   });
 
+  const sidebarVerBtn = $('sidebar-version-btn');
+  const sidebarVerLabel = $('sidebar-version-label');
+  const formattedAppVer = `v${APP_VERSION}`;
+  if (sidebarVerLabel) sidebarVerLabel.textContent = `Yoriko · ${formattedAppVer}`;
+  if (sidebarVerBtn) {
+    sidebarVerBtn.setAttribute('title', `Yoriko ${formattedAppVer}`);
+    sidebarVerBtn.setAttribute('aria-label', `Yoriko ${formattedAppVer} — open Preferences and Updates`);
+    sidebarVerBtn.addEventListener('click', () => {
+      triggerHaptic(8);
+      if (window.innerWidth <= 767 && $('sidebar')?.classList.contains('open')) {
+        toggleSidebar(false);
+      }
+      openProfileModal('preferences');
+      window.setTimeout(() => {
+        const updatesCard = $('pref-updates-card');
+        if (updatesCard && !updatesCard.classList.contains('hidden')) {
+          updatesCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          updatesCard.focus?.({ preventScroll: true });
+        }
+      }, 240);
+    });
+  }
+
   $('sidebar-tour-btn')?.addEventListener('click', () => {
     triggerHaptic(8);
     if (window.innerWidth <= 767 && $('sidebar')?.classList.contains('open')) {
@@ -8481,7 +8542,8 @@ function initMobileSheetSwipeToClose() {
 
     const onStart = (e) => {
       if (window.innerWidth > 767) return;
-      if (e.target.closest('.wallet-drag-handle, .category-drag-handle')) return;
+      if (isAnyCustomColorPopoverOpen()) return;
+      if (e.target.closest('.wallet-drag-handle, .category-drag-handle, .cat-color-popover')) return;
       const touch = e.touches?.[0] || e;
       const onHandle = Boolean(e.target.closest('.sheet-handle, .modal-head, .modal-header'));
       if (!onHandle && sheet.scrollTop > 0) return;
@@ -8492,6 +8554,14 @@ function initMobileSheetSwipeToClose() {
     };
 
     const onMove = (e) => {
+      if (isAnyCustomColorPopoverOpen()) {
+        if (dragging) {
+          dragging = false;
+          deltaY = 0;
+          resetSheet();
+        }
+        return;
+      }
       if (!dragging) return;
       const touch = e.touches?.[0] || e;
       const dy = touch.clientY - startY;
@@ -8550,6 +8620,9 @@ function closeTopmostOverlayForBack() {
     return true;
   }
   // 1. Open popover / dropdown
+  if (closeActiveCustomColorPopover({ focusTrigger: true })) {
+    return true;
+  }
   if (activeYdDropdown) {
     closeActiveYdDropdown();
     return true;

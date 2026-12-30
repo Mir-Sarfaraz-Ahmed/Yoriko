@@ -5384,6 +5384,7 @@ tbody tr:last-child td {
   border-radius: 999px;
   outline: none;
   cursor: pointer;
+  touch-action: pan-x;
   background: var(--slider-track, #333);
 }
 
@@ -9215,6 +9216,47 @@ html.native-android #category-list::-webkit-scrollbar {
 .update-skip-btn:hover {
   color: var(--text);
   background: var(--panel2);
+}
+
+/* === Sidebar Version Badge (above "Take a tour") === */
+.sidebar-version-btn {
+  width: 100%;
+  min-height: 24px;
+  margin-bottom: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: 500 11px/1.2 var(--font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+
+.sidebar-version-btn:hover,
+.sidebar-version-btn:focus-visible {
+  color: var(--text);
+  background: var(--panel2);
+  outline: none;
+}
+
+.sidebar-version-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.app-shell.sidebar-collapsed .sidebar-version-text {
+  display: none;
 }
 
 /* === Sidebar "Take a tour" Button === */

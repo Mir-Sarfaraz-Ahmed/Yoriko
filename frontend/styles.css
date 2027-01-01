@@ -9339,15 +9339,46 @@ html.native-android #category-list::-webkit-scrollbar {
   max-width: min(332px, calc(100vw - 24px));
   padding: 16px;
   border-radius: 18px;
-  background: var(--modal-bg);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
   border: 1px solid var(--border);
   color: var(--text);
   box-shadow: var(--specular), 0 20px 48px rgba(0, 0, 0, 0.45);
   transition:
     top 220ms cubic-bezier(0.22, 1, 0.36, 1),
     left 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tour-card.tour-card--sidebar-middle {
+  width: min(366px, calc(100vw - 24px));
+  max-width: min(366px, calc(100vw - 24px));
+}
+
+.tour-card.tour-card--compact {
+  padding: 10px 14px;
+  border-radius: 16px;
+}
+
+.tour-card.tour-card--compact .tour-card-head {
+  margin-bottom: 4px;
+}
+
+.tour-card.tour-card--compact .tour-card-title {
+  margin-bottom: 3px;
+  font-size: 14.5px;
+}
+
+.tour-card.tour-card--compact .tour-card-body {
+  margin-bottom: 9px;
+  font-size: 12.25px;
+  line-height: 1.38;
+}
+
+.tour-card.tour-card--compact .tour-btn-secondary,
+.tour-card.tour-card--compact .tour-btn-primary {
+  height: 30px;
+  padding: 0 12px;
 }
 
 .tour-card:focus {
@@ -10256,7 +10287,7 @@ html.native-android #category-list::-webkit-scrollbar {
 }
 
 :root[data-theme="light"] .tour-card {
-  background: var(--modal-bg);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
   box-shadow: var(--specular), 0 18px 42px rgba(15, 23, 42, 0.18);
 }
 

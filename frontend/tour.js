@@ -166,17 +166,9 @@ const TOUR_STEPS = [
     },
     mobileSelectors: [['#sidebar']],
     desktopSelectors: [['#sidebar']],
+    placement: 'sidebar-middle',
     title: 'Inside the Sidebar',
-    body: 'Everything organized in one drawer:',
-    list: [
-      ['Dashboard', 'Overview, accounts, charts & history'],
-      ['IOUs', 'Money lent to or borrowed from friends'],
-      ['Manage Wallets', 'Add, edit, and reorder accounts'],
-      ['Manage Categories', 'Customize categories and colors'],
-      ['Backup & Restore', 'Export or import offline JSON backups'],
-      ['Theme toggle', 'Switch Light or Dark mode anytime'],
-      ['Take a tour', 'Replay this walkthrough anytime'],
-    ],
+    body: 'Switch views, manage wallets and categories, back up data, toggle Light/Dark mode, or replay this tour anytime.',
     waitMs: 280,
   },
   {
@@ -448,6 +440,13 @@ function applySpot(spotEl, cutoutEl, box) {
   }
 }
 
+function clearCardPlacementState(card) {
+  if (!card) return;
+  card.classList.remove('tour-card--sidebar-middle', 'tour-card--compact');
+  card.style.width = '';
+  card.style.maxWidth = '';
+}
+
 function positionTourElements() {
   if (!tourActive) return;
   const step = TOUR_STEPS[currentStepIndex];
@@ -468,16 +467,71 @@ function positionTourElements() {
 
   const card = els.card;
   if (!card) return;
+  clearCardPlacementState(card);
+
   const safeTop = getSafeTopInsetPx() + 12;
   const sideMargin = 12;
   const gap = 12;
-  const cardW = card.offsetWidth || Math.min(332, vw - sideMargin * 2);
-  const cardH = card.offsetHeight || 168;
+  let cardW = card.offsetWidth || Math.min(332, vw - sideMargin * 2);
+  let cardH = card.offsetHeight || 168;
 
   let cardTop = safeTop;
   let cardLeft = Math.round((vw - cardW) / 2);
 
-  if (box1 && box2) {
+  if (step.placement === 'sidebar-middle' && box1 && targets[0]) {
+    const sidebarEl = targets[0];
+    const sidebarRect = sidebarEl.getBoundingClientRect();
+    const isNarrow = vw <= 768;
+
+    if (!isNarrow) {
+      // Desktop (> 768px): place cleanly to the right of the open sidebar
+      const desktopGap = 16;
+      const maxLeft = Math.max(sideMargin, vw - cardW - sideMargin);
+      cardLeft = Math.min(Math.max(sideMargin, sidebarRect.right + desktopGap), maxLeft);
+      cardTop = sidebarRect.top + (sidebarRect.height - cardH) / 2;
+    } else {
+      // Mobile (<= 768px): center inside the open gap between main nav and bottom footer
+      card.classList.add('tour-card--sidebar-middle');
+      const navEl = sidebarEl.querySelector('.main-nav') || sidebarEl.querySelector('#backup-restore-btn');
+      const versionEl = sidebarEl.querySelector('#sidebar-version-btn');
+      const bottomEl = sidebarEl.querySelector('.sidebar-bottom');
+
+      const navBottom = navEl ? navEl.getBoundingClientRect().bottom : sidebarRect.top + sidebarRect.height * 0.4;
+      let footerTop = sidebarRect.top + sidebarRect.height * 0.65;
+      if (versionEl && isElementVisible(versionEl)) {
+        footerTop = versionEl.getBoundingClientRect().top;
+      } else if (bottomEl) {
+        const bPadTop = parseFloat(window.getComputedStyle(bottomEl).paddingTop) || 0;
+        footerTop = bottomEl.getBoundingClientRect().top + bPadTop;
+      }
+
+      cardW = card.offsetWidth || Math.min(332, vw - sideMargin * 2);
+      const maxLeft = Math.max(sideMargin, vw - cardW - sideMargin);
+      cardLeft = Math.min(Math.max(sideMargin, (vw - cardW) / 2), maxLeft);
+
+      const rawGap = footerTop - navBottom;
+      const buffer = 8;
+      cardH = card.offsetHeight || 168;
+      if (rawGap < cardH + buffer * 2) {
+        card.classList.add('tour-card--compact');
+        cardH = card.offsetHeight || 140;
+      }
+
+      const midY = (navBottom + footerTop) / 2;
+      let idealTop = midY - cardH / 2;
+      if (rawGap >= cardH) {
+        const minPad = Math.min(buffer, (rawGap - cardH) / 2);
+        idealTop = Math.min(Math.max(navBottom + minPad, idealTop), footerTop - minPad - cardH);
+      } else {
+        // Short-screen fallback: shift clear of footer without clipping off-screen
+        idealTop = footerTop - buffer - cardH;
+        if (idealTop < safeTop) {
+          idealTop = Math.max(safeTop, (vh - cardH) / 2);
+        }
+      }
+      cardTop = idealTop;
+    }
+  } else if (box1 && box2) {
     // Dual-target step: place card in the vertical gap between them if it fits, else safe band
     const upper = box1.top <= box2.top ? box1 : box2;
     const lower = box1.top <= box2.top ? box2 : box1;
@@ -559,6 +613,7 @@ function renderCurrentStep() {
     dotsEl.innerHTML = '';
   }
 
+  clearCardPlacementState(card);
   clearTimeout(stepSettleTimer);
   if (typeof step.prepare === 'function') {
     step.prepare();
@@ -653,6 +708,7 @@ export function finishTour() {
 
   const overlay = document.getElementById('tour-overlay');
   if (overlay) {
+    clearCardPlacementState(overlay.querySelector('#tour-card'));
     overlay.classList.add('hidden');
     overlay.setAttribute('aria-hidden', 'true');
   }
